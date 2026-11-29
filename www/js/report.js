@@ -291,5 +291,121 @@
     return pages.map(function (pg) { return pg.c; });
   }
 
-  root.Report = { chartConfigs: chartConfigs, render: render, TXT: T };
+  /* ---------------- v2.3.0: before / after report ---------------- */
+  function chg(a, b, lowerBetter) {
+    if (!isFinite(a) || !isFinite(b) || a === null || b === null) return { t: '-', color: '#55677a' };
+    if (Math.abs(a) < 1e-9) return { t: b === 0 ? '0 %' : 'n/a', color: '#55677a' };
+    var pc = (b - a) / Math.abs(a) * 100, col = '#55677a';
+    if (lowerBetter === true) col = pc <= -5 ? '#2b8a3e' : pc >= 5 ? '#c4302b' : '#55677a';
+    return { t: (pc > 0 ? '+' : '') + pc.toFixed(0) + ' %', color: col, bold: true };
+  }
+  function overlayCfg(A, B, L, id, title, la, lb) {
+    var base = chartConfigs(A.res, L, { mode: 'iso', limits: false }).filter(function (c) { return c.id === id; })[0], key = { vibz: 'wz', vibx: 'wx', viby: 'wy' }[id];
+    function sig(r) { var v = r.res.series[key], o = new Float64Array(v.length); for (var i = 0; i < v.length; i++) o[i] = v[i] * MG; return { x: r.res.t, y: o }; }
+    var a = sig(A), b = sig(B);
+    return { cfg: Object.assign({}, base.cfg, { title: title, stats: '', vlines: [], points: [], legendRow: true, symmetricY: true, xmin: 0, xmax: Math.max(a.x[a.x.length - 1], b.x[b.x.length - 1]),
+      series: [{ x: a.x, y: a.y, label: la, color: '#8a96a3', width: 1.4 }, { x: b.x, y: b.y, label: lb, color: '#0b63c4', width: 1.4 }], hlines: [] }) };
+  }
+
+  /* A = before, B = after: {meta, res}. Returns A4 canvases. */
+  function renderBeforeAfter(A, B, L, extra) {
+    extra = extra || {};
+    var ascii = function (s) { return String(s || '').replace(/[^\x20-\x7E→]/g, '').trim(); }, pages = [], p = mkPage(), x = p.x, y, ma = A.res.m, mb = B.res.m;
+    x.fillStyle = '#0b3d6e'; x.fillRect(0, 0, PW, 160);
+    txt(x, 'Before / After Comparison', MARGIN, 80, { size: 54, bold: true, color: '#fff' });
+    txt(x, 'Lift Ride Test · same method (ISO 18738) for both runs', MARGIN, 122, { size: 23, color: '#cfe0f3' });
+    y = 220;
+    var info = [['Building', ascii(B.meta.building) || '-', 'Lift ID', ascii(B.meta.lift) || '-'],
+      ['Before', (A.meta.date || '-') + '  ' + (ma.direction === 'up' ? 'UP' : 'DOWN'), 'After', (B.meta.date || '-') + '  ' + (mb.direction === 'up' ? 'UP' : 'DOWN')],
+      ['Measured by', ascii(B.meta.operator) || '-', 'Organisation', ascii(B.meta.org) || '-'],
+      ['Work done', ascii(extra.work) || '-', 'Limits', extra.limitSet === 'manual' ? 'Manual (set by the user)' : 'Reference (default)']];
+    info.forEach(function (r, i) {
+      if (i % 2 === 0) { x.fillStyle = '#f5f8fb'; x.fillRect(MARGIN, y - 28, CW, 40); }
+      txt(x, r[0], MARGIN + 8, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[1], 340, 21, true), MARGIN + 190, y, { size: 21, bold: true });
+      txt(x, r[2], MARGIN + 600, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[3], 330, 21, true), MARGIN + 770, y, { size: 21, bold: true });
+      y += 40;
+    });
+    y += 14;
+    var warns = [];
+    if (ma.direction !== mb.direction) warns.push('The two runs are in different directions (UP / DOWN). Compare runs of the same direction for a fair result.');
+    if (Math.abs(mb.v95 - ma.v95) > 0.05 * Math.max(ma.v95, 0.1)) warns.push('The speed differs by more than 5 % (' + ma.v95.toFixed(2) + ' vs ' + mb.v95.toFixed(2) + ' m/s). Vibration depends on speed.');
+    if (A.meta.building !== B.meta.building || A.meta.lift !== B.meta.lift) warns.push('The runs are from different lifts (building / lift ID).');
+    if (A.meta.persons !== B.meta.persons || !!A.meta.fan !== !!B.meta.fan) warns.push('Load or car fan condition differs between the runs.');
+    warns.forEach(function (w) { y = wrap(x, '⚠ ' + w, MARGIN, y + 6, CW, 27, { size: 20, color: '#a65f00' }); });
+    y += 16; y = heading(x, 'Result', y) + 14;
+    var dpA = ma.noiseFloorZ >= 3 ? 0 : 1, rows = [], so = function (r) { return r.sound && r.sound.run ? r.sound.run.max : null; };
+    function add(label, a, b, d, lower) { var c = chg(a, b, lower); rows.push([label, fx(a, d), fx(b, d), c]); }
+    add('A95 vertical Z (mg p-p)', ma.zC.a95, mb.zC.a95, dpA, true);
+    add('A95 horizontal X (mg p-p)', ma.x.a95, mb.x.a95, dpA, true);
+    add('A95 horizontal Y (mg p-p)', ma.y.a95, mb.y.a95, dpA, true);
+    add('Max p-p vertical Z (mg)', ma.zC.max, mb.zC.max, dpA, true);
+    add('Max p-p horizontal X (mg)', ma.x.max, mb.x.max, dpA, true);
+    add('Max p-p horizontal Y (mg)', ma.y.max, mb.y.max, dpA, true);
+    add('Max jerk (m/s³)', ma.jMax, mb.jMax, 2, true);
+    add('Max acceleration (m/s²)', ma.aMax, mb.aMax, 2);
+    add('Max deceleration (m/s²)', ma.dMax, mb.dMax, 2);
+    add('V95 speed (m/s)', ma.v95, mb.v95, 2);
+    add('Ride time (s)', ma.rideTime, mb.rideTime, 1);
+    if (so(A.res) !== null && so(B.res) !== null) add('Sound, run max dB(A)', so(A.res), so(B.res), 1, true);
+    y = drawTable(x, y, ['Quantity', 'Before', 'After', 'Change'], [{ w: 500 }, { w: 190, align: 'right' }, { w: 190, align: 'right' }, { w: 220, align: 'right' }], rows, { rowH: 44, size: 22 });
+    y = wrap(x, 'Green = at least 5 % lower (better), red = at least 5 % higher (worse), grey = within ±5 %. A change below 5 % is inside the repeatability of a phone sensor. Readings near the sensor noise floor (' + ma.noiseFloorZ.toFixed(0) + ' mg) are indicative only.', MARGIN, y, CW, 26, { size: 19, color: '#33414f' });
+    pages.push(p);
+    // page 2: ISO-weighted signals on one axis each
+    p = mkPage(); x = p.x; y = 90; y = heading(x, 'ISO-weighted vibration — before and after', y) + 16;
+    var la = 'Before ' + (A.meta.date || ''), lb = 'After ' + (B.meta.date || ''), hh = Math.floor((PH - 300) / 3) - 14;
+    [['vibz', 'Vertical Z (mg)'], ['vibx', 'Horizontal X, front-back (mg)'], ['viby', 'Horizontal Y, side-side (mg)']].forEach(function (q) { y = chartInto(p, overlayCfg(A, B, L, q[0], q[1], la, lb), y, hh); });
+    pages.push(p);
+    pages.forEach(function (pg, i) { footer(pg, i + 1, pages.length); });
+    return pages.map(function (pg) { return pg.c; });
+  }
+
+  /* ---------------- v2.3.0: one report for all lifts of a building (from the saved summaries; no re-analysis) ---------------- */
+  /* items = [{meta, summary, created}] of one building. */
+  function renderBuilding(building, items, extra) {
+    extra = extra || {};
+    var ascii = function (s) { return String(s || '').replace(/[^\x20-\x7E→]/g, '').trim(); }, by = {}, pages = [], p, x, y;
+    items.forEach(function (it) { if (!it.summary || it.meta.kind === 'door') return; var k = it.meta.lift || 'Lift'; (by[k] = by[k] || []).push(it); });
+    var names = Object.keys(by).sort(), rows = [], okAll = 0, attention = [];
+    names.forEach(function (k) {
+      var L = by[k].slice().sort(function (a, b) { return b.created - a.created; }), up = 0, dn = 0, w = { z: 0, x: 0, y: 0, v: 0, s: null }, latest = { up: null, down: null };
+      L.forEach(function (it) {
+        var s = it.summary; if (s.dir === 'up') { up++; if (!latest.up) latest.up = it; } else { dn++; if (!latest.down) latest.down = it; }
+        w.z = Math.max(w.z, s.a95z || 0); w.x = Math.max(w.x, s.a95x || 0); w.y = Math.max(w.y, s.a95y || 0); w.v = Math.max(w.v, s.v95 || 0); if (s.snd !== null && s.snd !== undefined) w.s = Math.max(w.s === null ? -1e9 : w.s, s.snd);
+      });
+      var ok = [latest.up, latest.down].filter(Boolean).every(function (it) { return it.summary.allOk; }), cov = up > 0 && dn > 0;
+      if (ok && cov) okAll++; else attention.push(k + (ok ? ' (needs an UP and a DOWN run)' : ' (a latest run is outside the limits)'));
+      rows.push([ascii(k), { t: String(up) + ' / ' + dn, color: cov ? '#14202b' : '#c4302b' }, fx(w.v, 2), fx(w.z, 1), (by[k].some(function (it) { return it.summary.a95x !== undefined; }) ? fx(Math.max(w.x, w.y), 1) : '-'), w.s === null ? '-' : fx(w.s, 0),
+        { t: ok ? 'OK' : 'CHECK', color: ok ? '#2b8a3e' : '#c4302b', bold: true }, ascii(L[0].meta.date || '').slice(0, 10)]);
+    });
+    var cols = [{ w: 190 }, { w: 110, align: 'right' }, { w: 110, align: 'right' }, { w: 130, align: 'right' }, { w: 150, align: 'right' }, { w: 110, align: 'right' }, { w: 130, align: 'right' }, { w: 170, align: 'right' }], per = 17, pg = 0;
+    do {
+      p = mkPage(); x = p.x;
+      if (pg === 0) {
+        x.fillStyle = '#0b3d6e'; x.fillRect(0, 0, PW, 160);
+        txt(x, 'Building Lift Ride Report', MARGIN, 80, { size: 54, bold: true, color: '#fff' });
+        txt(x, fit(x, ascii(building), CW, 24) + ' · Lift Ride Test · method of ISO 18738', MARGIN, 122, { size: 23, color: '#cfe0f3' });
+        y = 220;
+        [['Lifts measured', String(names.length), 'Lifts fully OK', okAll + ' of ' + names.length], ['Measured by', ascii(extra.operator) || '-', 'Organisation', ascii(extra.org) || '-'], ['Report date', extra.date || '-', 'Records used', String(items.filter(function (i) { return i.summary && i.meta.kind !== 'door'; }).length)]].forEach(function (r, i) {
+          if (i % 2 === 0) { x.fillStyle = '#f5f8fb'; x.fillRect(MARGIN, y - 28, CW, 40); }
+          txt(x, r[0], MARGIN + 8, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[1], 340, 21, true), MARGIN + 215, y, { size: 21, bold: true });
+          txt(x, r[2], MARGIN + 600, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[3], 320, 21, true), MARGIN + 800, y, { size: 21, bold: true }); y += 40;
+        });
+        if (items.some(function (i) { return i.meta.demo; })) { x.fillStyle = '#fff3dc'; x.fillRect(MARGIN, y - 26, CW, 46); txt(x, 'Includes DEMO (simulated) records — not real measurements', MARGIN + 14, y + 6, { size: 22, bold: true, color: '#a65f00' }); y += 40; }
+        y += 30;
+      } else y = 90;
+      y = heading(x, pg === 0 ? 'All lifts' : 'All lifts (continued)', y) + 14;
+      y = drawTable(x, y, ['Lift', 'UP / DN', 'V95 m/s', 'A95 Z mg', 'A95 X/Y mg', 'dB(A)', 'Status', 'Last run'], cols, rows.slice(pg * per, (pg + 1) * per), { rowH: 46, size: 20, plain: true });
+      pages.push(p); pg++;
+    } while (pg * per < rows.length);
+    p = pages[pages.length - 1]; x = p.x;
+    y = Math.min(y, PH - 330);
+    if (attention.length && y < PH - 260) { y = heading(x, 'Needs attention', y + 6) + 12; attention.slice(0, 6).forEach(function (a) { y = wrap(x, '• ' + ascii(a), MARGIN, y + 6, CW, 27, { size: 21, color: '#c4302b' }); }); y += 10; }
+    if (y < PH - 200) {
+      y = wrap(x, 'Values are the worst case over all saved runs of each lift (A95 = 95th percentile of the peak-to-peak levels, in mg). Status = the latest UP and DOWN run were inside the limits that were active when they were measured, and ISO 18738 clause 6.4 is met (at least one UP and one DOWN run). A95 X/Y shows the larger of the two horizontal axes; "-" means the record is older than v2.3.0. Phone sensors are not calibrated instruments: values near their noise floor are indicative.', MARGIN, y + 20, CW, 26, { size: 18, color: '#33414f' });
+    }
+    pages.forEach(function (q, i) { footer(q, i + 1, pages.length); });
+    return pages.map(function (q) { return q.c; });
+  }
+
+  root.Report = { chartConfigs: chartConfigs, render: render, renderBeforeAfter: renderBeforeAfter, renderBuilding: renderBuilding, TXT: T };
 })(typeof self !== 'undefined' ? self : this);

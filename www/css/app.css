@@ -207,3 +207,13 @@ tbody tr:hover td, tr:hover > td { background: color-mix(in srgb, var(--primary)
   #screen-measure #recCard { grid-column: 1; grid-row: 2; }
   #screen-measure #setupCard { grid-column: 2; grid-row: 1 / span 3; }
 }
+
+/* ---- v2.3.0 ---- */
+#resBody.busy { opacity: .55; pointer-events: none; transition: opacity .15s; }
+.diff-bad { color: var(--danger, #c4302b); font-weight: 700; }
+.drive-hint { background: color-mix(in srgb, var(--c1, #0b63c4) 8%, transparent); border-radius: 8px; padding: 6px 10px; margin: 6px 0 0; }
+textarea { width: 100%; font: inherit; color: inherit; background: var(--card, #fff); border: 1px solid var(--grid, #cdd6df); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; resize: vertical; }
+#pmtCard > summary { cursor: pointer; padding: 2px 0; }
+#pmtCard[open] > summary { margin-bottom: 8px; }
+#baBar, #bldBar { align-items: flex-end; margin: 8px 0; }
+@media (prefers-reduced-motion: reduce) { #resBody.busy { transition: none; } }

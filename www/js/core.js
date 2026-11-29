@@ -431,6 +431,17 @@
     var endStill = std(lp2, Math.min(n - 2, last + Math.floor(0.5 * fs)), n);
     if (n - 1 - last >= Math.floor(0.7 * fs) && endStill > 0.08) warnings.push('The lift or phone had not fully stopped at the end; speed/height correction is less accurate.');
 
+    // v2.3.0: phone moved or tilted during the run? Compare the gravity direction at the start (calibration) with the end (still).
+    var tiltDrift = null;
+    {
+      var q0 = n - Math.floor(0.8 * fs), ex = mean(ax, q0, n), ey = mean(ay, q0, n), ez = mean(az, q0, n), en = Math.sqrt(ex * ex + ey * ey + ez * ez);
+      var endMove = Math.sqrt(Math.pow(std(ax, q0, n), 2) + Math.pow(std(ay, q0, n), 2) + Math.pow(std(az, q0, n), 2));
+      if (endMove < 0.06 && Math.abs(en - gm) < 0.2) {   // the record ends still, so the gravity direction can be compared
+        tiltDrift = Math.acos(Math.max(-1, Math.min(1, (ex * ux + ey * uy + ez * uz) / en))) * 180 / Math.PI;
+        if (tiltDrift > 3) warnings.push('The phone moved or tilted by about ' + tiltDrift.toFixed(1) + '° during the run (start vs end). Horizontal X / Y values are not reliable. Fix the phone with tape or a non-slip mat and repeat.');
+      }
+    }
+
     /* --- ISO 18738 5.2: 10 Hz 2-pole low-pass of the unweighted z signal --- */
     var lpHz = Math.max(1, o.lpDyn);
     var z10 = isoLowpass(av, Math.min(lpHz, fs / 2.2), fs, 2);
@@ -692,7 +703,7 @@
         bb: { z: { max: bb.z.max, a95: bb.z.a95, zp: bb.z.zp }, x: { max: bb.x.max, a95: bb.x.a95, zp: bb.x.zp }, y: { max: bb.y.max, a95: bb.y.a95, zp: bb.y.zp } },
         raw: rawStats, aAvg: aAvg, dAvg: dAvg,
         travel: hTot, tMotion0: tv0 / fs, tMotion1: tv1 / fs, cAcc: cAcc,
-        noiseFloorZ: nfZ, noiseFloorH: nfH,
+        noiseFloorZ: nfZ, noiseFloorH: nfH, tiltDrift: tiltDrift,
         awZ: awZ, awX: awX, awY: awY, awMax: awMax, comfort: comfort.text, comfortLevel: comfort.level,
         constStart: cs0 / fs, constEnd: cs1 / fs, constFound: constFound,
         tB0: b0 / fs, tB1: b1 / fs, tB2: b2 / fs, tB3: b3 / fs, boundaryFallback: bFallback,

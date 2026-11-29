@@ -182,5 +182,60 @@ run('known height scales', { seed: 12, baro: false }, { knownHeight: 36 }, { h: 
   check('marker positions reported', !!(b.m.mk && b.m.mk.zN && b.m.mk.zC && b.m.mk.zN.s > 0));
 }
 
+/* 16) v2.3.0: phone moved / tilted during the run is reported */
+{
+  const mk = (rot) => { const raw = C.simulateRun({ seed: 5 }), n = raw.t.length, last = [raw.ax[n - 1], raw.ay[n - 1], raw.az[n - 1]];
+    for (let k = 1; k <= 400; k++) { raw.t.push(raw.t[n - 1] + k * 0.01); let y = last[1], z = last[2]; if (rot && k > 200) { const th = rot * Math.PI / 180, y2 = y * Math.cos(th) - z * Math.sin(th); z = y * Math.sin(th) + z * Math.cos(th); y = y2; } raw.ax.push(last[0]); raw.ay.push(y); raw.az.push(z); } return raw; };
+  const a = C.analyze(mk(0), {}), b = C.analyze(mk(6), {});
+  check('still phone: no tilt warning', !a.warnings.some(w => /tilted/.test(w)) && a.m.tiltDrift < 0.5, a.m.tiltDrift && a.m.tiltDrift.toFixed(2));
+  check('phone tilted 6 deg: warning and angle', b.warnings.some(w => /tilted/.test(w)) && Math.abs(b.m.tiltDrift - 6) < 0.5, b.m.tiltDrift && b.m.tiltDrift.toFixed(2));
+}
+/* 17) v2.3.0: door test */
+{
+  const D = require('../www/js/door.js');
+  const mk = (bursts) => { let seed = 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - 0.5, r = { t: [], ax: [], ay: [], az: [], snd: { t: [], l: [] } };
+    for (let i = 0; i < 2000; i++) { const t = i / 100; let a = 0; bursts.forEach(b => { if (t >= b[0] && t <= b[1]) a += 0.12 * Math.sin(2 * Math.PI * 9 * t); }); r.t.push(t); r.ax.push(0.03 + 0.01 * rnd() + a); r.ay.push(-0.02 + 0.01 * rnd()); r.az.push(9.8 + 0.01 * rnd() + a * 0.5); }
+    for (let t = 0; t < 20; t += 0.0625) { let s = -60 + rnd(); bursts.forEach(b => { if (t >= b[0] && t <= b[1]) s = -35 + rnd(); }); r.snd.t.push(t); r.snd.l.push(s); } return r; };
+  const o = D.analyze(mk([[5, 9.2]]), { soundOffset: 100, action: 'open' });
+  check('door: one movement found with start, length and sound', o.count === 1 && Math.abs(o.firstStart - 5) < 0.4 && Math.abs(o.cycle - 4.2) < 0.5 && Math.abs(o.maxDb - 65) < 2, `n=${o.count} start ${o.firstStart} cycle ${o.cycle.toFixed(2)} dB ${o.maxDb && o.maxDb.toFixed(1)}`);
+  const q = D.analyze(mk([[5, 6], [7.5, 8.5], [10, 12]]), { soundOffset: 100, action: 'close' });
+  check('door: three separate movements for one close -> reversal warning', q.count === 3 && q.warnings.some(w => /stopped and restarted/.test(w)), `n=${q.count}`);
+  check('door: quiet record -> clear message, no crash', D.analyze(mk([]), {}).count === 0 && D.analyze(mk([]), {}).warnings.length === 1);
+}
+/* 18) v2.3.0: PMT file reading, alignment and comparison */
+{
+  const P = require('../www/js/pmt.js'), r0 = C.simulateRun({ seed: 11 }), res = C.analyze(r0, {}), MG = 1000 / 9.80665;
+  let txt = 'PMT EVA export\nDevice;EVA-625\nTime [s];X [mg];Y [mg];Z [mg]\n';
+  for (let i = Math.round(2.3 * res.fs); i < res.t.length; i++) txt += [res.t[i], res.series.wx[i] * MG * 1.05, res.series.wy[i] * MG * 1.05, res.series.wz[i] * MG * 1.05].map(v => v.toFixed(4).replace('.', ',')).join(';') + '\n';
+  const p = P.parse(txt), s = P.series(p, p.guess, 'mg');
+  check('PMT csv: semicolon, decimal comma, header lines', p.delim === ';' && p.guess.t === 0 && p.guess.z === 3 && p.unit === 'mg', JSON.stringify(p.guess));
+  const app = { t: res.t, x: Float64Array.from(res.series.wx, v => v * MG), y: Float64Array.from(res.series.wy, v => v * MG), z: Float64Array.from(res.series.wz, v => v * MG) };
+  const al = P.align(app.t, app.z, s.t, s.z);
+  check('PMT align: finds the 2.3 s shift', Math.abs(al.offset - 2.3) < 0.2 && al.score > 0.9, `${al.offset.toFixed(2)} s score ${al.score.toFixed(2)}`);
+  const cmp = P.compare(app, s, al.offset, { t0: res.m.tB1, t1: res.m.tB2 });
+  check('PMT compare: a file made 5 % higher shows -4.8 % on every axis', cmp.every(c => Math.abs(c.dMax + 4.76) < 1.5), cmp.map(c => c.dMax.toFixed(1)).join(' / '));
+  let bad = false; try { P.parse('a\nb\nc'); } catch (e) { bad = true; }
+  check('PMT csv: a text file without numbers gives a clear error', bad);
+}
+/* 18b) v2.3.0: PMT "Text / Data Only" export (long format: Subset n, sample, time, value; blanks allowed) */
+{
+  const P = require('../www/js/pmt.js'), n = 600, dt = 1 / 256; let txt = '';
+  for (let k = 1; k <= 4; k++) for (let i = 0; i < n; i++) {
+    const t = -0.5 + i * dt, v = k === 1 ? Math.min(2, Math.max(0, (t - 0.5) * 0.5)) : Math.sin(i / 7) * (k === 4 ? 80 : 8);
+    txt += 'Subset ' + k + '\t' + (i + 1) + '\t' + (i === 100 && k === 1 ? ' ' : t.toFixed(3)) + '\t' + ((k === 2 && i % 9 === 0) || (k === 1 && i < 20) ? ' ' : v.toFixed(3)) + ' \r\n';
+  }
+  const p = P.parse(txt), s = P.series(p, p.guess, 'mg');
+  check('PMT long format: 4 subsets read, none lost (blank time continued)', p.long && p.subsets.length === 4 && p.subsets.every(x => x.t.length === n), p.subsets.map(x => x.t.length).join(','));
+  check('PMT long format: speed / X / Y / Z guessed in window order', p.guess.sp === 0 && p.guess.x === 1 && p.guess.y === 2 && p.guess.z === 3, JSON.stringify(p.guess));
+  check('PMT long format: blanks filled, no NaN', s.z.every(Number.isFinite) && s.x.every(Number.isFinite) && s.sp.every(Number.isFinite) && Math.abs(s.fs - 256) < 1);
+}
+/* 19) v2.3.0: drive parameter hints use only the user's own list */
+{
+  const H = require('../www/js/drivehints.js'), list = H.parse('Code,Name,Note\nF2-00,Speed loop proportional gain 1,low speed\nF2-01,Speed loop integral time 1\nF3-05,S-curve acceleration start time\nF9-99,Fan control');
+  const a = H.lookup('phase-z', 'Drive / control during acceleration', list);
+  check('drive hints: S-curve and speed-loop parameters found, fan not', list.length === 4 && a.list.some(x => x.c === 'F3-05') && a.list.some(x => x.c === 'F2-00') && !a.list.some(x => x.c === 'F9-99'));
+  check('drive hints: non-drive finding gives nothing; empty list says so', H.lookup('ok', '', list) === null && H.lookup('bounce', '', []).have === false);
+}
+
 console.log(fails ? `\n${fails} test(s) FAILED` : '\nAll tests passed');
 process.exit(fails ? 1 : 0);

@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.2.1';
+  var APP_VERSION = '2.3.0';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -16,7 +16,7 @@
     lift: { roping: '1', gear: '', poles: '', rail: '', bracket: '' },
     recSound: true, soundOffset: 110, soundCal: false,
     chartMode: 'raw', chartLayout: 'grid', chartLimits: true,
-    form: { building: '', lift: '', from: '', to: '', height: '', rated: '', note: '', persons: '1', orient: 'door', fan: false, chime: false, placed: false }
+    form: { building: '', lift: '', from: '', to: '', height: '', rated: '', note: '', persons: '1', orient: 'door', testType: 'ride', doorAction: 'open', fan: false, chime: false, placed: false }
   };
   (function load() {
     var saved = Store.loadSettings();
@@ -35,6 +35,11 @@
   function save() { Store.saveSettings(S); }
   function effLimits() { return S.limitSet === 'manual' ? Object.assign({}, Core.DEFAULT_LIMITS, S.limitsManual) : Object.assign({}, Core.DEFAULT_LIMITS); }
   function liftObj() { var L = S.lift; return { roping: L.roping, sheaveMm: S.sheaveDia, gear: L.gear, poles: L.poles, rollerMm: S.rollerDia, railLen: L.rail, bracketM: L.bracket }; }
+
+  /* ---------------- analysis service (v2.3.0: worker + cache) ---------------- */
+  var cidSeq = 0, anaSeq = 0;
+  function runAnalysis(raw, meta, cid) { return Analyzer.analyze(raw, analysisOpts(meta), { cid: cid, lift: liftObj(), limits: effLimits() }); }
+  function setBusy(on) { var b = $('resBody'); if (b) b.classList.toggle('busy', !!on); var c = $('anaBusy'); if (c) c.hidden = !on; }
 
   /* ---------------- helpers ---------------- */
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -98,7 +103,7 @@
   var rec = null, uiTimer = null, current = null, checking = false;
   var CAL_END = 3.2;
 
-  var FORM_TEXT = { fBuilding: 'building', fLift: 'lift', fFrom: 'from', fTo: 'to', fHeight: 'height', fRated: 'rated', fNote: 'note', fPersons: 'persons', fOrient: 'orient' };
+  var FORM_TEXT = { fBuilding: 'building', fLift: 'lift', fFrom: 'from', fTo: 'to', fHeight: 'height', fRated: 'rated', fNote: 'note', fPersons: 'persons', fOrient: 'orient', fTestType: 'testType', fDoorAction: 'doorAction' };
   var FORM_CHECK = { fFan: 'fan', fChime: 'chime', fPlaced: 'placed' };
   function readForm() {
     Object.keys(FORM_TEXT).forEach(function (id) { S.form[FORM_TEXT[id]] = $(id).value.trim(); });
@@ -134,7 +139,8 @@
     if (!sensorInfo || !sensorInfo.accel) { setRecUI('idle', sensorInfo && sensorInfo.error ? sensorInfo.error : 'No accelerometer found.'); return; }
     rec = { buf: { t: [], ax: [], ay: [], az: [], pt: [], p: [] }, calibDone: false, u: null, gm: 0, pref: null, avs: 0, hs: 0, ps: null, hb: 0,
       liveT: [], liveA: [], lastT: 0, prevAvs: 0, prevT: 0, jv: 0, cnt: 0, lastRate: 0, rateAt: performance.now(), ctrl: null, info: sensorInfo, stopping: false,
-      snd: { t: [], l: [], ref: 'dbfs' }, sndQ: [], mic: null, zeroPerf: null, sndLast: null, sndNote: '' };
+      snd: { t: [], l: [], ref: 'dbfs' }, sndQ: [], mic: null, zeroPerf: null, sndLast: null, sndNote: '', calTry: 0, ev: [0, 0, 0], tiltBad: 0, moved: false, calMoved: false };
+    $('recWarn').hidden = true;
     $('lvS').textContent = '–';
     if (S.recSound && sensorInfo.mode !== 'demo') {
       if (window.Mic && Mic.supported()) {
@@ -163,14 +169,21 @@
     for (k = 0; k < b.t.length; k++) { B.t.push(b.t[k]); B.ax.push(b.ax[k]); B.ay.push(b.ay[k]); B.az.push(b.az[k]); }
     for (k = 0; k < b.pt.length; k++) { B.pt.push(b.pt[k]); B.p.push(b.p[k]); }
     r.cnt += b.t.length;
-    if (!r.calibDone && B.t.length && B.t[B.t.length - 1] >= CAL_END) {
-      var sx = 0, sy = 0, sz = 0, n = 0, i;
-      for (i = 0; i < B.t.length; i++) if (B.t[i] >= 0.5 && B.t[i] <= 3.0) { sx += B.ax[i]; sy += B.ay[i]; sz += B.az[i]; n++; }
+    if (!r.calibDone && B.t.length && B.t[B.t.length - 1] >= CAL_END + r.calTry) {
+      var sx = 0, sy = 0, sz = 0, n = 0, i, w0 = 0.5 + r.calTry, w1 = 3.0 + r.calTry;
+      for (i = 0; i < B.t.length; i++) if (B.t[i] >= w0 && B.t[i] <= w1) { sx += B.ax[i]; sy += B.ay[i]; sz += B.az[i]; n++; }
       if (n > 20) {
-        sx /= n; sy /= n; sz /= n; r.gm = Math.sqrt(sx * sx + sy * sy + sz * sz); r.u = [sx / r.gm, sy / r.gm, sz / r.gm];
-        var ps = 0, pn = 0; for (i = 0; i < B.pt.length; i++) if (B.pt[i] >= 0.5 && B.pt[i] <= 3.0) { ps += B.p[i]; pn++; }
+        sx /= n; sy /= n; sz /= n;
+        // v2.3.0: was the phone still? (spread of the three axes in the window)
+        var vv = 0; for (i = 0; i < B.t.length; i++) if (B.t[i] >= w0 && B.t[i] <= w1) vv += Math.pow(B.ax[i] - sx, 2) + Math.pow(B.ay[i] - sy, 2) + Math.pow(B.az[i] - sz, 2);
+        var spread = Math.sqrt(vv / n);
+        if (spread > 0.12 && r.calTry < 3) { r.calTry++; setRecUI('calib', 'The phone is moving — hold it still. Calibrating again…'); return; }
+        if (spread > 0.12) r.calMoved = true;
+        r.gm = Math.sqrt(sx * sx + sy * sy + sz * sz); r.u = [sx / r.gm, sy / r.gm, sz / r.gm]; r.ev = [sx, sy, sz];
+        var ps = 0, pn = 0; for (i = 0; i < B.pt.length; i++) if (B.pt[i] >= w0 && B.pt[i] <= w1) { ps += B.p[i]; pn++; }
         r.pref = pn ? ps / pn : null; r.calibDone = true;
-        setRecUI('run', 'Calibration done. Run the lift now. After the doors open and the car is still, wait 1 second and tap “Stop”.'); beep();
+        var door = S.form.testType === 'door';
+        setRecUI('run', door ? 'Calibration done. Operate the door now. When it has finished, wait 2 seconds and tap “Stop”.' : 'Calibration done. Run the lift now. After the doors open and the car is still, wait 1 second and tap “Stop”.'); beep();
         r.liveFrom = B.t.length;
       }
     }
@@ -180,6 +193,7 @@
         var x = B.ax[k], y = B.ay[k], z = B.az[k], d = x * r.u[0] + y * r.u[1] + z * r.u[2], av = d - r.gm;
         var hm = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d));
         r.avs += 0.15 * (av - r.avs); r.hs += 0.15 * (hm - r.hs);
+        r.ev[0] += 0.02 * (x - r.ev[0]); r.ev[1] += 0.02 * (y - r.ev[1]); r.ev[2] += 0.02 * (z - r.ev[2]);
         r.liveT.push(B.t[k]); r.liveA.push(r.avs); r.lastT = B.t[k];
       }
       r.liveFrom = B.t.length;
@@ -201,6 +215,12 @@
       $('lvJ').textContent = r.jv.toFixed(2);
       if (r.pref) $('lvB').textContent = r.hb.toFixed(1);
     }
+    if (r.calibDone && r.u) {   // v2.3.0: has the phone been moved or tilted since calibration?
+      var en = Math.sqrt(r.ev[0] * r.ev[0] + r.ev[1] * r.ev[1] + r.ev[2] * r.ev[2]) || 1, cs = (r.ev[0] * r.u[0] + r.ev[1] * r.u[1] + r.ev[2] * r.u[2]) / en;
+      var ang = Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI;
+      r.tiltBad = ang > 10 ? r.tiltBad + 0.1 : 0;
+      if (r.tiltBad >= 1.0 && !r.moved) { r.moved = true; $('recWarn').hidden = false; $('recWarn').textContent = '⚠ The phone moved or tilted (about ' + ang.toFixed(0) + '°). Fix it in place with tape or a non-slip mat. This run may be unreliable; repeat it if the phone slid.'; }
+    }
     $('lvS').textContent = r.sndLast === null ? '–' : r.sndLast.toFixed(0);
     drawLive();
   }
@@ -221,22 +241,35 @@
     var r = rec; if (!r || r.stopping) return;
     r.stopping = true; clearInterval(uiTimer); setRecUI('busy', 'Analysing…');
     Promise.resolve(r.ctrl ? r.ctrl.stop() : null).then(function () { return r.mic ? r.mic.stop() : null; }).then(function () {
-      var raw = r.buf, meta = buildMeta(r.info);
+      var raw = r.buf, meta = buildMeta(r.info), isDoor = meta.kind === 'door';
       if (r.sndQ.length && r.zeroPerf !== null) r.sndQ.forEach(function (x) { var ts = (x.perf - r.zeroPerf) / 1000; if (ts >= 0) { r.snd.t.push(ts); r.snd.l.push(x.l); } });
       if (r.snd.t.length > 4) raw.snd = r.snd;
       if (r.sndNote) meta.note = [meta.note, r.sndNote].filter(Boolean).join(' · ');
-      rec = null;
-      var res;
-      try { res = Core.analyze(raw, analysisOpts(meta)); }
-      catch (e) { setRecUI('idle', '⚠ ' + e.message); drawLive(); return; }
-      var summary = summarize(res);
-      return Store.add(meta, raw, summary).then(function (id) {
-        current = { id: id, meta: meta, raw: raw, res: res };
-        setRecUI('idle', auto ? 'DEMO recording finished; analysis done.' : 'Analysis done.');
-        renderResults(); showTab('results');
-      });
+      if (r.moved || r.calMoved) { meta.phoneMoved = true; meta.note = [meta.note, r.moved ? 'Phone moved or tilted during the recording' : 'Phone was not still during calibration'].filter(Boolean).join(' · '); }
+      rec = null; $('recWarn').hidden = true;
+      var cid = 'n' + (++cidSeq);
+      if (isDoor) {
+        return Analyzer.door(raw, doorOpts(meta)).then(function (door) {
+          return Store.add(meta, raw, summarizeDoor(door)).then(function (id) {
+            current = { id: id, meta: meta, raw: raw, res: null, door: door, cid: 'r' + id };
+            setRecUI('idle', auto ? 'DEMO recording finished; analysis done.' : 'Analysis done.');
+            renderResults(); showTab('results');
+          });
+        }).catch(function (e) { setRecUI('idle', '⚠ ' + (e && e.message || e)); drawLive(); });
+      }
+      return runAnalysis(raw, meta, cid).then(function (o) {
+        var res = o.res, summary = summarize(res);
+        return Store.add(meta, raw, summary).then(function (id) {
+          current = { id: id, meta: meta, raw: raw, res: res, src: o.src, cid: cid };
+          if (!meta.demo) rememberLift(meta);
+          setRecUI('idle', auto ? 'DEMO recording finished; analysis done.' : 'Analysis done.');
+          renderResults(); showTab('results');
+        });
+      }).catch(function (e) { setRecUI('idle', '⚠ ' + (e && e.message || e)); drawLive(); });
     }).catch(function (e) { rec = null; setRecUI('idle', 'Error: ' + (e && e.message || e)); });
   }
+  function doorOpts(meta) { return { soundOffset: Number(S.soundOffset) || 0, soundCalibrated: !!S.soundCal, action: meta.doorAction || '' }; }
+  function summarizeDoor(d) { return { kind: 'door', count: d.count, cycle: d.cycle, longest: d.longest, maxDb: d.maxDb, maxVib: d.maxVibPP, action: d.action, allOk: d.count > 0 && !d.warnings.length, dir: '' }; }
 
   function buildMeta(info) {
     var demo = info.mode === 'demo', F = S.form;
@@ -245,6 +278,7 @@
       floors: [from, to].filter(Boolean).join(' → '), note: (demo ? 'DEMO (fictional data) ' : '') + F.note,
       date: fmtDate(Date.now()), knownHeight: numOrNull(F.height), rated: numOrNull(F.rated), source: info.mode, demo: demo, baroAvailable: !!info.baro,
       liftData: liftObj(),
+      kind: F.testType === 'door' ? 'door' : 'ride', doorAction: F.doorAction || 'open',
       persons: F.persons, orient: F.orient || 'door', fan: !!F.fan, chime: !!F.chime, placed: !!F.placed,
       operator: S.operator, org: S.org, instr: S.instr || info.accelName || (demo ? 'DEMO (simulated sensor)' : 'Phone accelerometer'),
       lastCheck: S.lastCheck ? S.lastCheck.date + (S.lastCheck.ok ? ' (passed)' : ' (warnings)') : 'not done' };
@@ -255,7 +289,8 @@
   }
   function summarize(res) {
     var m = res.m;
-    return { height: m.height, vPeak: m.vPeak, v95: m.v95, aMax: m.aMax, dMax: m.dMax, jMax: m.jMax, a95z: m.a95z, dir: m.direction, method: res.method,
+    return { height: m.height, vPeak: m.vPeak, v95: m.v95, aMax: m.aMax, dMax: m.dMax, jMax: m.jMax, a95z: m.a95z, a95x: m.a95x, a95y: m.a95y, maxZ: m.zC.max, maxX: m.x.max, maxY: m.y.max,
+      snd: res.sound && res.sound.run ? res.sound.run.max : null, rideTime: m.rideTime, dir: m.direction, method: res.method,
       allOk: res.verdicts.every(function (v) { return v.ok; }) };
   }
   $('btnStart').addEventListener('click', startRec);
@@ -274,7 +309,9 @@
     rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (c, i) { tr.appendChild(td(c, i ? 'num' : '')); }); tb.appendChild(tr); });
   }
   function renderResults() {
-    if (!current) { $('resEmpty').hidden = false; $('resBody').hidden = true; return; }
+    if (!current) { $('resEmpty').hidden = false; $('resBody').hidden = true; $('doorBody').hidden = true; return; }
+    if (current.door) { $('resBody').hidden = true; $('resEmpty').hidden = true; renderDoor(); return; }
+    $('doorBody').hidden = true;
     var res = current.res, m = res.m, meta = current.meta, dp = mgDp(res);
     $('resEmpty').hidden = true; $('resBody').hidden = false; updateSendBtn();
     $('resTitle').textContent = ([meta.building, meta.lift].filter(Boolean).join(' · ') || 'Result') + (current.owner ? ' · by ' + current.owner : '');
@@ -315,7 +352,7 @@
     ]);
     renderSound(res);
     renderVerdicts(res);
-    current.src = window.LiftSource ? LiftSource.analyzeRun(res, liftObj(), effLimits()) : null;
+    if (current.src === undefined) current.src = window.LiftSource ? LiftSource.analyzeRun(res, liftObj(), effLimits()) : null;
     renderSource(current.src, res);
     $('rHeight').value = meta.knownHeight || '';
     renderCharts();
@@ -355,6 +392,11 @@
       h.appendChild(el('b', '', f.title)); var lc = LEVEL_CHIP[f.level] || ['', '']; h.appendChild(chip(lc[0], lc[1])); d.appendChild(h);
       var ul = el('ul', 'small'); f.evidence.forEach(function (e) { ul.appendChild(el('li', '', e)); }); d.appendChild(ul);
       if (f.check.length) d.appendChild(el('p', 'small check-list', 'Check: ' + f.check.join(' · ')));
+      var dh = window.DriveHints ? DriveHints.lookup(f.key, f.title, Store.loadParams()) : null;
+      if (dh) {
+        if (dh.list.length) d.appendChild(el('p', 'small drive-hint', 'Drive parameters to look at (from your list): ' + dh.list.map(function (q) { return q.c + ' ' + q.n; }).join(' · ')));
+        else d.appendChild(el('p', 'small muted', dh.have ? 'No parameter in your list matches this finding by name.' : 'Tip: import your drive parameter list (More → Drive parameters) and the matching parameters appear here.'));
+      }
       box.appendChild(d);
     });
   }
@@ -408,6 +450,8 @@
   function drawAllCharts() {
     if (chartUI) chartUI.redraw();
     if (cmpLast) drawCompare(cmpLast);
+    if (current && current.door) drawDoorCharts();
+    if (window.PmtUI) PmtUI.redraw();
     drawLive();
   }
   window.addEventListener('resize', function () { clearTimeout(window.__rz); window.__rz = setTimeout(drawAllCharts, 120); });
@@ -430,11 +474,14 @@
 
   function reanalyze(persist) {
     if (!current) return;
-    try {
-      current.res = Core.analyze(current.raw, analysisOpts(current.meta));
-      renderResults();
-      if (persist && current.id !== undefined) Store.updateMeta(current.id, current.meta, summarize(current.res));
-    } catch (e) { $('exportMsg').textContent = '⚠ ' + e.message; }
+    var cur = current, id = ++anaSeq;
+    if (cur.door) { Analyzer.door(cur.raw, doorOpts(cur.meta)).then(function (d) { if (id !== anaSeq || current !== cur) return; cur.door = d; renderResults(); }); return; }
+    setBusy(true);
+    runAnalysis(cur.raw, cur.meta, cur.cid).then(function (o) {
+      if (id !== anaSeq || current !== cur) return;       // a newer request or another record replaced this one
+      cur.res = o.res; cur.src = o.src; setBusy(false); renderResults();
+      if (persist && cur.id !== undefined) Store.updateMeta(cur.id, cur.meta, summarize(cur.res));
+    }).catch(function (e) { if (id === anaSeq) { setBusy(false); $('exportMsg').textContent = '⚠ ' + e.message; } });
   }
   $('btnRecalc').addEventListener('click', function () { if (!current) return; current.meta.knownHeight = numOrNull($('rHeight').value); reanalyze(true); });
 
@@ -473,6 +520,80 @@
     }).then(function (m) { $('exportMsg').textContent = m; }).catch(function (e) { $('exportMsg').textContent = '⚠ ' + (e && e.message || e); });
   });
 
+  /* ---------------- door test result (v2.3.0) ---------------- */
+  function renderDoor() {
+    var d = current.door, meta = current.meta;
+    $('doorBody').hidden = false;
+    $('doorTitle').textContent = 'Door test · ' + ([meta.building, meta.lift].filter(Boolean).join(' · ') || 'Lift') + (meta.demo ? ' · DEMO' : '');
+    $('doorMeta').textContent = [meta.date, ({ open: 'Door opening', close: 'Door closing', both: 'Open + close' })[meta.doorAction] || '', d.duration.toFixed(0) + ' s recorded', meta.note].filter(Boolean).join(' · ');
+    var w = $('doorWarn'); w.textContent = ''; d.warnings.forEach(function (t) { w.appendChild(el('div', 'alert', '⚠ ' + t)); });
+    var k = $('doorKpis'); k.textContent = '';
+    k.appendChild(kpi('Movements', String(d.count), '', d.count === 1 ? 'one continuous movement' : d.count ? 'bursts of door movement' : ''));
+    k.appendChild(kpi('Door time', d.cycle.toFixed(1), 's', 'first start to last stop'));
+    k.appendChild(kpi('Longest movement', d.longest.toFixed(1), 's', ''));
+    k.appendChild(kpi('Max sound', d.maxDb === null ? '–' : d.maxDb.toFixed(1), 'dB(A)', d.hasSound ? (d.soundCalibrated ? 'calibrated' : 'uncalibrated, indicative') : 'sound not recorded'));
+    k.appendChild(kpi('Max vibration', d.maxVibPP.toFixed(0), 'mg p-p', 'floor, all axes'));
+    table('doorTbl', ['#', 'Start s', 'Length s', 'dB(A)', 'Vib. mg'], d.bursts.map(function (b, i) {
+      return [String(i + 1), (b.start - 3).toFixed(1), b.dur.toFixed(2), b.dbMax === null ? '–' : b.dbMax.toFixed(1), b.vibPP.toFixed(0)];
+    }));
+    $('doorTbl').parentNode.hidden = !d.bursts.length;
+    $('doorNote').textContent = 'Start = seconds after the 3 s calibration. Vib. = peak-to-peak floor vibration in mg. Method: the phone stays on the car floor. Door movement is found where the floor vibration or the sound rises clearly above the quiet level of the first 3 seconds. Gaps shorter than 0.75 s are treated as one movement; anything under 0.4 s is ignored. There is no ISO limit for door noise or timing, so compare with the door operator data sheet.';
+    drawDoorCharts();
+  }
+  function drawDoorCharts() {
+    if (!current || !current.door) return;
+    var d = current.door, cv1 = $('doorChartV'), cv2 = $('doorChartS'), vl = [];
+    d.bursts.forEach(function (b, i) { vl.push({ x: b.start, label: '#' + (i + 1) }); vl.push({ x: b.end, label: '' }); });
+    if (cv1.clientWidth) Charts.draw(cv1, { title: 'Floor vibration, rms per 0.25 s (mg)', xlabel: 'Time (s)', series: [{ x: d.series.t, y: d.series.vib, label: 'vibration' }], vlines: vl, hlines: [{ y: d.thrVibMg, label: 'detection level' }], ymin: 0, legendRow: false, font: root12() });
+    var sy = d.series.snd.map(function (v) { return v === null ? null : v; });
+    cv2.hidden = !d.hasSound; $('doorSndNote').hidden = d.hasSound;
+    if (d.hasSound && cv2.clientWidth) Charts.draw(cv2, { title: 'Sound level, max per 0.25 s (dB(A))', xlabel: 'Time (s)', series: [{ x: d.series.t, y: sy, label: 'sound' }], vlines: vl, hlines: d.thrDb === null ? [] : [{ y: d.thrDb, label: 'detection level' }], legendRow: false, font: root12() });
+  }
+  function root12() { return window.innerWidth < 520 ? 11 : 12; }
+  $('btnDoorCsv').addEventListener('click', function () {
+    if (!current || !current.door) return;
+    var d = current.door, m = current.meta, q = function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = ['Door test,' + q(m.building) + ',' + q(m.lift) + ',' + q(m.date) + ',' + q(m.doorAction), 'Movements,' + d.count + ',Door time s,' + d.cycle.toFixed(2) + ',Longest s,' + d.longest.toFixed(2), '#,start_s,end_s,duration_s,max_dBA,vibration_mg_pp'];
+    d.bursts.forEach(function (b, i) { lines.push([i + 1, b.start.toFixed(2), b.end.toFixed(2), b.dur.toFixed(2), b.dbMax === null ? '' : b.dbMax.toFixed(1), b.vibPP.toFixed(0)].join(',')); });
+    saveFile('LiftDoor_' + safeName(m.lift) + '_' + m.date.replace(/[: -]/g, '').slice(0, 12) + '.csv', 'text/csv', '﻿' + lines.join('\r\n')).then(function (t) { $('doorMsg').textContent = t; }).catch(function (e) { $('doorMsg').textContent = '⚠ ' + e.message; });
+  });
+  function syncTestType() {
+    var door = $('fTestType').value === 'door';
+    $('doorOpts').hidden = !door; $('recTitle').textContent = door ? 'Recording — door test' : 'Recording';
+    $('btnStop').textContent = door ? 'Stop & analyse door' : 'Stop & analyse';
+  }
+  $('fTestType').addEventListener('change', syncTestType);
+
+  /* ---------------- saved lifts (v2.3.0): Building + Lift ID -> lift data ---------------- */
+  var profApplied = '';
+  function profKey(b, l) { b = (b || '').trim().toLowerCase(); l = (l || '').trim().toLowerCase(); return b && l ? b + '|' + l : ''; }
+  function rememberLift(meta) {
+    var k = profKey(meta.building, meta.lift); if (!k) return;
+    var P = Store.loadProfiles();
+    P[k] = { building: meta.building, lift: meta.lift, height: meta.knownHeight || '', rated: meta.rated || '', persons: meta.persons || '1', orient: meta.orient || 'door',
+      data: { roping: S.lift.roping, gear: S.lift.gear, poles: S.lift.poles, rail: S.lift.rail, bracket: S.lift.bracket }, roller: S.rollerDia || '', sheave: S.sheaveDia || '', saved: Date.now() };
+    Store.saveProfiles(P); profApplied = k; refreshLiftLists();
+  }
+  function applyProfile() {
+    var k = profKey($('fBuilding').value, $('fLift').value), P = k ? Store.loadProfiles()[k] : null, note = $('profNote');
+    refreshLiftLists();
+    if (!P) { note.hidden = true; profApplied = ''; return; }
+    if (profApplied === k) return; profApplied = k;
+    readForm();
+    S.form.height = P.height ? String(P.height) : ''; S.form.rated = P.rated ? String(P.rated) : ''; S.form.persons = P.persons || '1'; S.form.orient = P.orient || 'door';
+    S.lift = Object.assign({}, S.lift, P.data || {}); S.rollerDia = P.roller || ''; S.sheaveDia = P.sheave || '';
+    save(); fillForm(); fillSettings();
+    note.hidden = false; note.textContent = 'Loaded the saved data of this lift (height, rated speed, lift data, diameters). Change anything and it is saved again after the next run.';
+  }
+  function refreshLiftLists() {
+    var P = Store.loadProfiles(), b = {}, l = {}, cb = ($('fBuilding').value || '').trim().toLowerCase();
+    Object.keys(P).forEach(function (k) { b[P[k].building] = 1; if (!cb || P[k].building.toLowerCase() === cb) l[P[k].lift] = 1; });
+    function fill(id, o) { var dl = $(id); dl.textContent = ''; Object.keys(o).sort().forEach(function (v) { var op = document.createElement('option'); op.value = v; dl.appendChild(op); }); }
+    fill('dlBuild', b); fill('dlLift', l);
+  }
+  $('fBuilding').addEventListener('change', applyProfile); $('fLift').addEventListener('change', applyProfile);
+  $('fBuilding').addEventListener('input', refreshLiftLists);
+
   /* ---------------- history ---------------- */
   var clearArmed = false;
   function renderHistory() {
@@ -480,17 +601,21 @@
     Store.list().then(function (items) {
       var ul = $('histList'); ul.textContent = ''; $('histEmpty').hidden = items.length > 0;
       cmpSel = cmpSel.filter(function (id) { return items.some(function (it) { return it.id === id; }); }); updCmpBtn();
+      var bl = {}; items.forEach(function (it) { if (it.meta.building && it.meta.kind !== 'door') bl[it.meta.building] = 1; });
+      var bs = $('bldSel'), keep = bs.value; bs.textContent = ''; Object.keys(bl).sort().forEach(function (v) { var op = document.createElement('option'); op.value = v; op.textContent = v; bs.appendChild(op); }); if (keep && bl[keep]) bs.value = keep;
+      $('btnBld').disabled = !Object.keys(bl).length; bs.disabled = !Object.keys(bl).length;
       items.forEach(function (it) {
         var li = el('li'), info = el('div', 'info'), s = it.summary || {};
         var cb = el('input'); cb.type = 'checkbox'; cb.className = 'cmp-cb'; cb.setAttribute('aria-label', 'Select for compare'); cb.checked = cmpSel.indexOf(it.id) >= 0;
         cb.addEventListener('change', function () { if (cb.checked) { if (cmpSel.indexOf(it.id) < 0) cmpSel.push(it.id); } else cmpSel = cmpSel.filter(function (x) { return x !== it.id; }); updCmpBtn(); });
         li.appendChild(cb);
         var title = el('b', '', [it.meta.building, it.meta.lift || 'Lift'].filter(Boolean).join(' · ') + ' — ' + it.meta.date); info.appendChild(title);
-        info.appendChild(el('span', 'muted small', (s.dir === 'up' ? '↑ ' : '↓ ') + 'H ' + (s.height || 0).toFixed(1) + ' m · v ' + (s.vPeak || 0).toFixed(2) + ' m/s · a ' + (s.aMax || 0).toFixed(2) + ' · jerk ' + (s.jMax || 0).toFixed(1) + (it.meta.demo ? ' · DEMO' : '')));
+        if (s.kind === 'door') info.appendChild(el('span', 'muted small', '🚪 Door ' + (s.action || '') + ' · ' + s.count + ' movement(s) · cycle ' + (s.cycle || 0).toFixed(1) + ' s' + (s.maxDb !== null && s.maxDb !== undefined ? ' · ' + s.maxDb.toFixed(0) + ' dB(A)' : '') + (it.meta.demo ? ' · DEMO' : '')));
+        else info.appendChild(el('span', 'muted small', (s.dir === 'up' ? '↑ ' : '↓ ') + 'H ' + (s.height || 0).toFixed(1) + ' m · v ' + (s.vPeak || 0).toFixed(2) + ' m/s · a ' + (s.aMax || 0).toFixed(2) + ' · jerk ' + (s.jMax || 0).toFixed(1) + (it.meta.demo ? ' · DEMO' : '')));
         info.addEventListener('click', function () { openRecord(it.id); });
         var st = chip(s.allOk ? '✓' : '✗', s.allOk ? 'ok' : 'bad'); st.title = s.allOk ? 'All within limits' : 'Some limits exceeded';
         var del = el('button', 'btn small-btn danger-o', 'Delete'); del.setAttribute('aria-label', 'Delete record');
-        del.addEventListener('click', function () { Store.remove(it.id).then(renderHistory); });
+        del.addEventListener('click', function () { Analyzer.forget('r' + it.id); Store.remove(it.id).then(renderHistory); });
         li.appendChild(info); li.appendChild(st);
         var sc = syncChip(it); if (sc) li.appendChild(sc);
         li.appendChild(del); ul.appendChild(li);
@@ -498,13 +623,14 @@
     });
   }
   var cmpSel = [], cmpLast = null;
-  function updCmpBtn() { var b = $('btnCompare'); b.textContent = 'Compare selected (' + cmpSel.length + ')'; b.disabled = cmpSel.length < 2; }
+  function updCmpBtn() { var b = $('btnCompare'); b.textContent = 'Compare selected (' + cmpSel.length + ')'; b.disabled = cmpSel.length < 2; $('btnBA').disabled = cmpSel.length !== 2; }
   $('btnCompare').addEventListener('click', function () {
     $('cmpCard').hidden = false; $('cmpFind').textContent = 'Analysing…';
     Promise.all(cmpSel.map(function (id) { return Store.get(id); })).then(function (recs) {
       var items = [];
-      recs.forEach(function (r) { if (!r) return; try { items.push({ meta: r.meta, res: Core.analyze(r.raw, analysisOpts(r.meta)) }); } catch (e) { /* skip */ } });
-      if (items.length < 2) { $('cmpFind').textContent = 'At least two records could be analysed.'; return; }
+      return Promise.all(recs.map(function (r) { if (!r || r.meta.kind === 'door') return null; return Analyzer.analyze(r.raw, analysisOpts(r.meta), { cid: 'r' + r.id }).then(function (o) { items.push({ meta: r.meta, res: o.res }); }).catch(function () { /* skip */ }); })).then(function () { return items; });
+    }).then(function (items) {
+      if (items.length < 2) { $('cmpFind').textContent = 'At least two ride records could be analysed.'; return; }
       var keys = {}; items.forEach(function (it) { keys[(it.meta.building || '') + '|' + (it.meta.lift || '')] = 1; });
       var C = LiftSource.compare(items, liftObj(), effLimits());
       if (Object.keys(keys).length > 1) C.warnings.unshift('The selected records are from different lifts (building / lift ID). Compare runs of one lift only.');
@@ -530,9 +656,14 @@
   function openRecord(id) {
     Store.get(id).then(function (r) {
       if (!r) return;
-      current = { id: r.id, meta: r.meta, raw: r.raw, res: null };
-      try { current.res = Core.analyze(r.raw, analysisOpts(r.meta)); } catch (e) { $('exportMsg').textContent = '⚠ ' + e.message; return; }
-      renderResults(); showTab('results');
+      var cid = 'r' + r.id;
+      if (r.meta.kind === 'door') {
+        return Analyzer.door(r.raw, doorOpts(r.meta)).then(function (d) { current = { id: r.id, meta: r.meta, raw: r.raw, res: null, door: d, cid: cid }; renderResults(); showTab('results'); });
+      }
+      setBusy(true); showTab('results');
+      return runAnalysis(r.raw, r.meta, cid).then(function (o) {
+        current = { id: r.id, meta: r.meta, raw: r.raw, res: o.res, src: o.src, cid: cid }; anaSeq++; setBusy(false); renderResults();
+      }).catch(function (e) { setBusy(false); $('exportMsg').textContent = '⚠ ' + e.message; });
     });
   }
   $('btnClearAll').addEventListener('click', function () {
@@ -666,7 +797,7 @@
     catch (e) { return 'dev' + Math.random().toString(36).slice(2, 10); }
   })();
   function clientIdOf(it) { return DEVICE + '-' + it.created; }
-  function sendable(it) { return Backend.configured() && !!it.meta && !it.meta.imported && !(it.meta.demo && !Backend.isDemo()); }   // fictional sensor data is never sent to a real cloud
+  function sendable(it) { return Backend.configured() && !!it.meta && it.meta.kind !== 'door' && !it.meta.imported && !(it.meta.demo && !Backend.isDemo()); }   // fictional sensor data is never sent to a real cloud
   function syncChip(it) {   // returns a chip or a Send button for a history row
     if (!sendable(it) || !Backend.signedIn()) return null;
     var c = it.cloud || {}, k;
@@ -819,9 +950,10 @@
     Backend.get(r.id).then(function (o) {
       var raw = { t: Float64Array.from(o.raw.t), ax: Float32Array.from(o.raw.ax), ay: Float32Array.from(o.raw.ay), az: Float32Array.from(o.raw.az), pt: Float64Array.from(o.raw.pt || []), p: Float64Array.from(o.raw.p || []) };
       if (o.raw.snd) raw.snd = o.raw.snd;
-      current = { id: undefined, cloudId: o.id, owner: o.owner, meta: o.meta, raw: raw, res: null };
-      current.res = Core.analyze(raw, analysisOpts(o.meta));
-      $('adMsg').textContent = ''; renderResults(); showTab('results');
+      return runAnalysis(raw, o.meta, 'c' + o.id).then(function (a) {
+        current = { id: undefined, cloudId: o.id, owner: o.owner, meta: o.meta, raw: raw, res: a.res, src: a.src, cid: 'c' + o.id }; anaSeq++;
+        $('adMsg').textContent = ''; renderResults(); showTab('results');
+      });
     }).catch(adErr);
   }
   ['adQ', 'adUser', 'adDir'].forEach(function (id) { $(id).addEventListener('change', refreshAdmin); });
@@ -934,13 +1066,15 @@
         var raw = { t: Float64Array.from(d.raw.t), ax: Float32Array.from(d.raw.ax), ay: Float32Array.from(d.raw.ay), az: Float32Array.from(d.raw.az), pt: Float64Array.from(d.raw.pt || []), p: Float64Array.from(d.raw.p || []) };
         if (d.raw.snd) raw.snd = d.raw.snd;
         var meta = Object.assign({}, d.meta, { imported: f.name });
-        var res = Core.analyze(raw, analysisOpts(meta));
-        Store.add(meta, raw, summarize(res)).then(function (id) {
-          return Store.setCloud(id, { state: 'imported' }).then(function () {
-            current = { id: id, meta: meta, raw: raw, res: res };
-            $('impMsg').textContent = 'Imported ' + f.name + ' ✓'; renderResults(); showTab('results');
+        $('impMsg').textContent = 'Analysing…';
+        runAnalysis(raw, meta, 'i' + (++cidSeq)).then(function (o) {
+          return Store.add(meta, raw, summarize(o.res)).then(function (id) {
+            return Store.setCloud(id, { state: 'imported' }).then(function () {
+              current = { id: id, meta: meta, raw: raw, res: o.res, src: o.src, cid: 'r' + id }; anaSeq++;
+              $('impMsg').textContent = 'Imported ' + f.name + ' ✓'; renderResults(); showTab('results');
+            });
           });
-        });
+        }).catch(function (e) { $('impMsg').textContent = '⚠ ' + e.message; });
       } catch (e) { $('impMsg').textContent = '⚠ ' + e.message; }
     };
     rd.onerror = function () { $('impMsg').textContent = '⚠ Could not read the file.'; };
@@ -950,7 +1084,9 @@
   /* ---------------- start-up ---------------- */
   $('ver').textContent = 'v' + APP_VERSION + (window.LRM_BUILD && LRM_BUILD.build ? ' · build ' + LRM_BUILD.build : '');
   if (window.Updater) Updater.init($);
-  fillForm(); fillSettings(); applyTheme(); setRecUI('idle', ''); cloudUI(); syncFlush();
+  fillForm(); fillSettings(); applyTheme(); syncTestType(); refreshLiftLists(); setRecUI('idle', ''); cloudUI(); syncFlush();
   refreshSensors().then(function () { setTimeout(drawLive, 50); });
+  window.AppApi = { S: S, save: save, showTab: showTab, saveFile: saveFile, effLimits: effLimits, liftObj: liftObj, analysisOpts: analysisOpts, el: el, chip: chip, table: table, fmtDate: fmtDate, safeName: safeName, mgDp: mgDp, kpi: kpi,
+    getCurrent: function () { return current; }, getCmpSel: function () { return cmpSel.slice(); }, runAnalysis: runAnalysis, doorOpts: doorOpts, refreshLiftLists: refreshLiftLists, version: APP_VERSION };
   window.__LRM = { get current() { return current; }, get chartState() { return chartState; }, get compare() { return cmpLast; }, S: S, showTab: showTab, refreshSensors: refreshSensors, syncFlush: syncFlush, cloudUI: cloudUI };
 })();

@@ -1,9 +1,9 @@
 /* sw.js — makes the web app installable on a PC and usable offline (app files only).
  * Network first, so an updated version always wins when online. Cloud calls (script.google.com) are never touched.
  * Design & Developed by Md. Saiful Islam */
-var CACHE = 'lift-ride-test-v2.2.1';
+var CACHE = 'lift-ride-test-v2.3.0';
 var FILES = ['./', 'index.html', 'config.js', 'build-info.js', 'manifest.webmanifest', 'css/app.css', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/core.js', 'js/source.js', 'js/cloudlogic.js', 'js/backend.js', 'js/charts.js', 'js/chartui.js', 'js/mic.js', 'js/update.js', 'js/pdf.js', 'js/report.js', 'js/store.js', 'js/sensors.js', 'js/app.js'];
+  'js/core.js', 'js/source.js', 'js/door.js', 'js/analyzer.js', 'js/analyze-worker.js', 'js/drivehints.js', 'js/pmt.js', 'js/extras.js', 'js/cloudlogic.js', 'js/backend.js', 'js/charts.js', 'js/chartui.js', 'js/mic.js', 'js/update.js', 'js/pdf.js', 'js/report.js', 'js/store.js', 'js/sensors.js', 'js/app.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

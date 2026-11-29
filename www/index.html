@@ -37,14 +37,16 @@
       <div class="card" id="setupCard">
         <h2>Test details</h2>
         <div class="grid2">
-          <label>Building<input id="fBuilding" type="text" placeholder="e.g. Tower A" autocomplete="off"><small class="hint">Name of the building or site. Use exactly the same text for every run of a lift so History and Compare group them.</small></label>
-          <label>Lift ID<input id="fLift" type="text" placeholder="e.g. Lift-01" autocomplete="off"><small class="hint">Lift number as written on site, e.g. L-2. Keep it the same for all runs of this lift.</small></label>
+          <label>Building<input id="fBuilding" type="text" placeholder="e.g. Tower A" autocomplete="off" list="dlBuild"><small class="hint">Name of the building or site. Use exactly the same text for every run of a lift so History and Compare group them.</small></label>
+          <label>Lift ID<input id="fLift" type="text" placeholder="e.g. Lift-01" autocomplete="off" list="dlLift"><small class="hint">Lift number as written on site, e.g. L-2. Keep it the same for all runs of this lift.</small></label>
           <label>Departure floor<input id="fFrom" type="text" placeholder="e.g. G" autocomplete="off"><small class="hint">Floor where the run starts. A terminal floor (lowest or highest) gives the best result.</small></label>
           <label>Arrival floor<input id="fTo" type="text" placeholder="e.g. 12" autocomplete="off"><small class="hint">Floor where the run ends. Run terminal to terminal for full speed and full shaft coverage.</small></label>
           <label>Known travel height (m)<input id="fHeight" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 36.5"><small class="hint">Optional. Real travel height between the two floors in metres. Improves height, speed and the position of vibration events.</small></label>
           <label>Rated speed (m/s)<input id="fRated" type="number" inputmode="decimal" step="0.05" min="0" placeholder="e.g. 2.5"><small class="hint">Optional. Rated speed from the nameplate. Needed for the speed PASS/FAIL (92–105 %) and the sound limit.</small></label>
           <label>Phone top edge points to<select id="fOrient"><option value="door">Car door (recommended)</option><option value="side">Side wall</option></select><small class="hint">Which way the top edge of the phone points. ISO 18738: X = front-back (towards the door), Y = side-to-side. Keep the same for every run, and align a PMT sensor the same way when comparing.</small></label>
         </div>
+        <datalist id="dlBuild"></datalist><datalist id="dlLift"></datalist>
+        <p id="profNote" class="alert info" hidden></p>
         <details class="inner" id="isoSetup">
           <summary>ISO 18738 conditions (recorded in the report)</summary>
           <div class="grid2">
@@ -81,6 +83,11 @@
 
       <div class="card" id="recCard">
         <div class="row between"><h2 id="recTitle">Recording</h2><span id="recState" class="chip">Ready</span></div>
+        <div class="grid2">
+          <label>Test type<select id="fTestType"><option value="ride">Ride test (lift run)</option><option value="door">Door test (opening / closing)</option></select><small class="hint">Ride test = the ISO 18738 run between floors. Door test = the phone stays on the car floor while the door opens or closes; the app finds each movement and reports its time, sound and vibration.</small></label>
+          <label id="doorOpts" hidden>Door action<select id="fDoorAction"><option value="open">Opening</option><option value="close">Closing</option><option value="both">Opening + closing</option></select><small class="hint">What you will do after the beep. Record one door action per test, so a movement that stops and restarts (reversal) can be seen.</small></label>
+        </div>
+        <p id="recWarn" class="alert" role="alert" hidden></p>
         <div class="progress" id="calibBar" hidden><div></div></div>
         <div class="live" id="live">
           <div><span class="k">Vertical accel.</span><b id="lvA">0.00</b><small>m/s²</small></div>
@@ -105,9 +112,28 @@
     <!-- ============ RESULTS ============ -->
     <section id="screen-results" class="screen" aria-label="Results">
       <div id="resEmpty" class="card"><p>No result yet. Go to the Measure tab and record a ride, or open a saved record from History.</p></div>
+      <div id="doorBody" hidden>
+        <div class="card">
+          <div class="row between wrap"><h2 id="doorTitle">Door test</h2><span class="chip">Door</span></div>
+          <p class="muted small" id="doorMeta"></p>
+          <div id="doorWarn"></div>
+          <div class="kpis" id="doorKpis"></div>
+        </div>
+        <div class="card">
+          <h2>Door movements</h2>
+          <div class="table-wrap"><table id="doorTbl"></table></div>
+          <canvas id="doorChartV" class="chart" aria-label="Floor vibration during the door test"></canvas>
+          <canvas id="doorChartS" class="chart" aria-label="Sound level during the door test"></canvas>
+          <p id="doorSndNote" class="muted small" hidden>Sound was not recorded, so only the vibration was used.</p>
+          <p class="muted small" id="doorNote"></p>
+          <div class="row gap wrap"><button id="btnDoorCsv" class="btn">CSV data</button></div>
+          <ul class="hint-list"><li><b>CSV data</b> — the list of door movements for Excel.</li></ul>
+          <p class="muted small" id="doorMsg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
       <div id="resBody" hidden>
         <div class="card">
-          <div class="row between wrap"><h2 id="resTitle">Result</h2><span id="resMethod" class="chip"></span></div>
+          <div class="row between wrap"><h2 id="resTitle">Result</h2><span id="anaBusy" class="chip warn" hidden>Analysing…</span><span id="resMethod" class="chip"></span></div>
           <p class="muted small" id="resMeta"></p>
           <div id="resWarn"></div>
           <div class="kpis" id="kpis"></div>
@@ -170,6 +196,30 @@
           </ul>
         </div>
         <div class="charts" id="charts"></div>
+        <details class="card" id="pmtCard">
+          <summary><b>Compare with PMT EVA</b> <span class="muted small">— load the PMT CSV, see both curves and the difference</span></summary>
+          <p class="muted small">Open a PMT export (CSV) of the same ride. The app aligns the two curves, then compares max peak-to-peak, A95 and 0-pk on X, Y and Z over the same time window.</p>
+          <div class="row gap wrap"><label class="grow">PMT file (CSV)<input id="pmtFile" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain"><small class="hint">The export of the same ride from the PMT EVA software. Any separator is accepted. The file stays on this device.</small></label></div>
+          <p class="muted small" id="pmtMsg" role="status" aria-live="polite"></p>
+          <div id="pmtMap" hidden>
+            <div class="grid2">
+              <label id="pmtSBox" hidden>Speed curve (only for aligning)<select id="pmtS"></select><small class="hint">The PMT subset that holds speed. It is used only to line up the two files in time.</small></label>
+              <label id="pmtTBox">Time column<select id="pmtT"></select><small class="hint">The column with time. “(none)” = use the sample rate below.</small></label>
+              <label>X (front-back)<select id="pmtX"></select><small class="hint">PMT column for horizontal X.</small></label>
+              <label>Y (side-side)<select id="pmtY"></select><small class="hint">PMT column for horizontal Y.</small></label>
+              <label>Z (vertical)<select id="pmtZ"></select><small class="hint">PMT column for vertical Z.</small></label>
+              <label>Unit of the PMT values<select id="pmtUnit"><option value="mg">mg</option><option value="ms2">m/s²</option><option value="g">g</option></select><small class="hint">Check the PMT column title. mg is the usual PMT unit.</small></label>
+              <label>PMT data is<select id="pmtKind"><option value="iso">ISO filtered (weighted)</option><option value="raw">Raw (unfiltered)</option></select><small class="hint">Compare like with like: ISO filtered with the app's ISO signal, raw with the app's raw signal.</small></label>
+              <label>Sample rate if no time column (Hz)<input id="pmtFs" type="number" step="1" min="1" value="100"><small class="hint">Only used when there is no time column.</small></label>
+              <label>Shift of PMT time (s)<input id="pmtOff" type="number" step="0.1" value="0"><small class="hint">Added to the PMT time so the two curves line up. “Auto-align” fills this in.</small></label>
+            </div>
+            <div class="row gap wrap"><button id="pmtAuto" class="btn" type="button">Auto-align</button><button id="pmtGo" class="btn primary" type="button">Compare</button></div>
+            <ul class="hint-list"><li><b>Auto-align</b> — finds the time shift that matches the vertical vibration of the two files best.</li><li><b>Compare</b> — draws both curves and fills the table. Use it again after changing a setting.</li></ul>
+          </div>
+          <div class="table-wrap"><table id="pmtTbl"></table></div>
+          <p class="muted small" id="pmtNote"></p>
+          <div class="charts" id="pmtCharts"></div>
+        </details>
         <div class="card">
           <h2>Report</h2>
           <div class="row gap wrap">
@@ -193,6 +243,9 @@
         <input id="fileImport" type="file" accept=".json,.lrm,application/json" hidden>
         <p id="impMsg" class="muted small" role="status" aria-live="polite"></p>
         <p id="syncLine" class="muted small" hidden></p>
+        <div class="row gap wrap" id="baBar"><label class="grow">Work done between the runs (printed in the report)<input id="baWork" type="text" placeholder="e.g. Speed loop gain changed, guide shoes replaced"><small class="hint">Optional. One line for the Before / After report.</small></label><button id="btnBA" class="btn small-btn" type="button" disabled>Before / After report (2 selected)</button></div>
+        <div class="row gap wrap" id="bldBar"><label class="grow">Building<select id="bldSel"></select><small class="hint">All saved lifts of this building.</small></label><button id="btnBld" class="btn small-btn" type="button" disabled>Building report (PDF)</button></div>
+        <p class="muted small" id="histMsg" role="status" aria-live="polite"></p>
         <div class="row gap wrap" id="cmpBar"><button id="btnCompare" class="btn small-btn" type="button" disabled>Compare selected (0)</button><span class="muted small">Tick 2 or more runs of the same lift (up and down, and if possible a different speed).</span></div>
         <ul id="histList" class="hist"></ul>
         <p id="histEmpty" class="muted">No records.</p>
@@ -303,6 +356,21 @@
         <p class="muted small" id="checkMsg" role="status" aria-live="polite"></p>
       </div>
 
+      <div class="card" id="liftsCard">
+        <h2>Saved lifts</h2>
+        <p class="muted small">After each real run the app keeps the lift data of that Building + Lift ID. Next time you type the same Building and Lift ID, the height, rated speed and lift data are filled in for you.</p>
+        <ul id="liftList" class="hist"></ul>
+        <p class="muted small" id="liftEmpty">No saved lifts yet.</p>
+      </div>
+      <div class="card" id="paramCard">
+        <h2>Drive parameters</h2>
+        <p class="muted small">Optional. Import the parameter list of your drive (one parameter per line: code, name, optional note — separated by comma, semicolon or tab). When the source finder points at the drive or control, the app shows the parameters of your list whose name matches, for example speed loop gain or S-curve time. Nothing is built in, because parameter numbers differ between models and firmware.</p>
+        <label>Parameter list file<input id="paramFile" type="file" accept=".csv,.txt,.tsv,text/plain,text/csv"><small class="hint">A text or CSV file made from the drive manual. Example line: <code>F2-00, Speed loop proportional gain 1, low speed</code>. It stays on this device.</small></label>
+        <label>…or paste the list here<textarea id="paramText" rows="4" placeholder="code, name, note"></textarea><small class="hint">Paste lines from the manual or a spreadsheet, then tap “Save list”.</small></label>
+        <div class="row gap wrap"><button id="paramSave" class="btn" type="button">Save list</button><button id="paramClear" class="btn danger-o" type="button">Remove list</button></div>
+        <ul class="hint-list"><li><b>Save list</b> — keeps the pasted lines for the source finder.</li><li><b>Remove list</b> — deletes the stored list from this device.</li></ul>
+        <p class="muted small" id="paramMsg" role="status" aria-live="polite"></p>
+      </div>
       <div class="card" id="limitsCard">
         <h2>Limits for pass / fail</h2>
         <p class="muted small">ISO 18738 gives the measuring method only, not acceptable values. <b>Reference</b> = default set (speed 92–105 % of rated and acceleration 1.5 m/s² as in GB/T 10058, the rest common screening values). <b>Manual</b> = your own values, e.g. from the contract.</p>
@@ -446,6 +514,10 @@
 <script src="js/source.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/chartui.js"></script>
+<script src="js/door.js"></script>
+<script src="js/analyzer.js"></script>
+<script src="js/drivehints.js"></script>
+<script src="js/pmt.js"></script>
 <script src="js/mic.js"></script>
 <script src="js/update.js"></script>
 <script src="js/pdf.js"></script>
@@ -453,6 +525,7 @@
 <script src="js/store.js"></script>
 <script src="js/sensors.js"></script>
 <script src="js/app.js"></script>
+<script src="js/extras.js"></script>
 <script>
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { /* installable PWA is optional */ }); });
