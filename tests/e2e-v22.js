@@ -38,9 +38,9 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await record(page);
   const r = await page.evaluate(() => { const c = window.__LRM.current; return { snd: !!c.res.sound, run: c.res.sound && c.res.sound.run, v: c.res.verdicts.map(v => v.key), src: c.src && c.src.findings.map(f => f.title), lift: c.meta.liftData }; });
   check('DEMO sound analysed (run max / LAeq)', r.snd && r.run.max > 40 && r.run.leq > 40, JSON.stringify(r.run));
-  check('sound card visible with 4 regions', await page.locator('#soundCard').isVisible() && (await page.locator('#soundTbl').innerText()).includes('Post-run'));
+  check('sound card visible with 4 regions', await page.locator('#soundCard').isVisible() && (await page.locator('#soundTbl').innerText()).toLowerCase().includes('post-run'));
   check('verdicts include max p-p, sound and speed band', ['maxz', 'maxx', 'maxy', 'sound', 'rated'].every(k => r.v.includes(k)), r.v.join(','));
-  check('% Limit column', (await page.locator('#verdictTbl').innerText()).includes('% Limit'));
+  check('% Limit column', (await page.locator('#verdictTbl').innerText()).toLowerCase().includes('% limit'));
   check('reference limits chip', (await page.locator('#limChip').innerText()).includes('Reference'));
   check('lift data stored with the record', r.lift && r.lift.sheaveMm === '400' && r.lift.roping === '2');
   check('source finder has findings', r.src && r.src.length >= 1, (r.src || []).join(' | '));

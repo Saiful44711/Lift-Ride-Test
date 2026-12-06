@@ -48,6 +48,19 @@
 
 ---
 
+## ক০. v2.4.0 — গবেষণা সরঞ্জাম ও নতুন চেহারা
+
+- **নতুন চেহারা:** ইঞ্জিনিয়ারিং যন্ত্রের মতো গাঢ় হেডার, মনো-ফন্টের সংখ্যা, ড্রয়িং-শিটের মতো কার্ড, লাইট/ডার্ক। `css/theme24.css` শুধু আগের স্টাইল ছাপিয়ে যায়।
+- **Results → Deep analysis:** Spectrogram (অংশের প্রত্যাশিত ফ্রিকোয়েন্সি-রেখাসহ), Position spectrum (cycles/m, সমতুল্য ব্যাস), Height map (UP/DOWN ওভারলে, রেল-জয়েন্ট), Bounce, Start/Stop।
+- **Measure → Parameter changes:** রানের আগে কোন প্যারামিটার বদলালেন লিখে রাখলে **History → Experiment log** দেখায় কোন বদলে কম্পন কতটা বদলাল।
+- **History → Repeatability:** একই লিফটের একই দিকের ২+ রান বেছে mean, SD, CV, 95 % CI।
+- **More → Sensor correction:** ফোনের Z/X/Y গুণক (শুধু কম্পনে প্রযোজ্য)। PMT তুলনা থেকে নমুনা জমিয়ে গুণক প্রস্তাব।
+- **PMT তুলনা:** নতুন অপশন "PMT raw → ISO weighting here"।
+- **Research export:** Results → Report-এ "Research data (CSV)" ও "Python script"।
+- **Still measurement:** Test type-এ নতুন "Still measurement" (মেশিন-রুমে লিফট না চালিয়ে মাপা)। ক্লাউডে পাঠানো হয় না।
+- নতুন ফাইল: `www/js/research.js`, `deep.js`, `lab.js`, `css/theme24.css`, `tests/research.test.js`, `tests/e2e-v24.js`।
+- **যাচাই:** `node tests/research.test.js` (সিমুলেটেড লিফটে), `tests/e2e-v24.js`। **যাচাই হয়নি:** আসল লিফটে এই বিশ্লেষণের আচরণ, ফোনে APK, Gradle compile।
+
 ## ক. v2.1.1 — টিম ক্লাউড ও PC সংস্করণ
 
 | বিষয় | কীভাবে কাজ করে |

@@ -407,5 +407,84 @@
     return pages.map(function (q) { return q.c; });
   }
 
-  root.Report = { chartConfigs: chartConfigs, render: render, renderBeforeAfter: renderBeforeAfter, renderBuilding: renderBuilding, TXT: T };
+
+  /* ---------------- v2.4.0 deep analysis: chart configs and one report page ---------------- */
+  var PARTCOL = { sheave: '#ffffff', motor: '#7ee8fa', elec: '#b9f27c', ripple: '#ffb3c6', roller: '#ffd166' };
+  // opt: {axis:'z'|'x'|'y', lines: bool, railOffset: number|null, overlay: {pos: positionMap, label}|null, lift}
+  function deepConfigs(res, opt) {
+    opt = opt || {}; var rs = res.research, out = {}, ax = opt.axis || 'z', AXN = { z: 'Vertical Z', x: 'Horizontal X (front-back)', y: 'Horizontal Y (side-side)' };
+    if (!rs) return out;
+    var sg = rs.spectro;
+    if (sg) {
+      var lines = [];
+      if (opt.lines !== false) rs.parts.forEach(function (pt) {
+        [1, 2].forEach(function (h) {
+          var y = Array.prototype.map.call(sg.v, function (v) { var f = pt.k * v * h; return f <= sg.f[sg.nF - 1] ? f : null; });
+          lines.push({ x: Array.from(sg.t), y: y, color: PARTCOL[pt.id] || '#fff', dash: h > 1 ? [5, 4] : null, label: h === 1 ? pt.name : '' });
+        });
+      });
+      var vmax = Math.max(1, sg.peak[ax] * 0.7);
+      out.spectro = { title: 'Spectrogram ' + AXN[ax] + ' (peak mg)', xlabel: 'Time (s)', ylabel: 'Frequency (Hz)', x: Array.from(sg.t), y: Array.from(sg.f), data: sg[ax], vmax: vmax, lines: lines,
+        xmin: sg.t[0] - sg.hop / 2, xmax: sg.t[sg.nT - 1] + sg.hop / 2, ymin: 0, ymax: sg.f[sg.nF - 1], unit: 'mg' };
+    }
+    var od = rs.order;
+    if (od) {
+      var xm = Math.min(od.nuMax, 12), vl = od.markers.filter(function (m) { return m.nu <= xm; }).map(function (m) { return { x: m.nu, label: m.name }; });
+      out.order = { title: 'Position spectrum (cycles per metre of car travel)', xlabel: 'Cycles per metre (1/m)', ylabel: 'Amplitude (mg)', xmin: 0, xmax: xm, ymin: 0, vlines: vl,
+        series: [{ x: od.nu, y: od.z, label: 'Z', pi: 0, width: 1.5 }, { x: od.nu, y: od.x, label: 'X', pi: 1, width: 1.3 }, { x: od.nu, y: od.y, label: 'Y', pi: 2, width: 1.3 }] };
+    }
+    var ps = rs.position;
+    if (ps) {
+      var vls = [], ro = opt.railOffset, L = rs.lift && rs.lift.railLen;
+      if (ro !== null && ro !== undefined && isFinite(ro) && L) for (var h = ro; h <= ps.travel; h += L) if (h >= 0) vls.push({ x: h, label: '' });
+      var ser = [{ x: ps.h, y: ps.z, label: 'Z', pi: 0, width: 1.5 }, { x: ps.h, y: ps.x, label: 'X', pi: 1, width: 1.3 }, { x: ps.h, y: ps.y, label: 'Y', pi: 2, width: 1.3 }];
+      if (opt.overlay && opt.overlay.pos) { var o = opt.overlay.pos; ser.push({ x: o.h, y: o.z, label: 'Z ' + (opt.overlay.label || 'other run'), color: '#7a8ca0', width: 1.3, dash: true }); }
+      out.position = { title: 'Vibration against height (peak, mg)', xlabel: 'Height above the lowest point (m)', ylabel: 'Peak (mg)', xmin: 0, xmax: ps.travel, ymin: 0, vlines: vls, series: ser };
+    }
+    var bn = rs.bounce;
+    if (bn && bn.all.length) {
+      var ok = bn.all.filter(function (q) { return q.valid; }), no = bn.all.filter(function (q) { return !q.valid; });
+      var ser2 = [];
+      if (no.length) ser2.push({ x: no.map(function (q) { return q.pos; }), y: no.map(function (q) { return q.f; }), label: 'no clear peak', color: '#9aa8b6', line: false, marker: true });
+      if (ok.length) ser2.push({ x: ok.map(function (q) { return q.pos; }), y: ok.map(function (q) { return q.f; }), label: 'clear peak', pi: 0, line: false, marker: true });
+      out.bounce = { title: 'Low-frequency vertical peak (1-5 Hz) against height', xlabel: 'Height above the lowest point (m)', ylabel: 'Frequency (Hz)', ymin: 0, ymax: 5.2, series: ser2 };
+    }
+    return out;
+  }
+  function renderDeep(res, meta, extra) {
+    extra = extra || {};
+    var rs = res.research, ascii = function (s) { return String(s || '').replace(/[^\x20-\x7E→]/g, '').trim(); }, p = mkPage(), x = p.x, y, m = res.m;
+    x.fillStyle = '#0b3d6e'; x.fillRect(0, 0, PW, 130);
+    txt(x, 'Deep analysis', MARGIN, 70, { size: 48, bold: true, color: '#fff' });
+    txt(x, ascii(meta.building) + ' · ' + ascii(meta.lift) + ' · ' + (meta.date || '') + ' · ' + (m.direction === 'up' ? 'UP' : 'DOWN') + ' · indications only, check on site', MARGIN, 106, { size: 21, color: '#cfe0f3' });
+    y = 160;
+    if (!rs) { txt(x, 'No deep-analysis data for this run.', MARGIN, y + 40, { size: 24 }); footer(p, 1, 1); return [p.c]; }
+    var cf = deepConfigs(res, { axis: 'z', lines: true, railOffset: extra.railOffset, lift: extra.lift });
+    if (cf.spectro) {
+      var tmp = document.createElement('canvas'), cfg = Object.assign({}, cf.spectro, { width: CW, height: 400, dpr: 1, font: 19, colors: root.Charts.LIGHT });
+      root.Charts.heatmap(tmp, cfg); x.drawImage(tmp, MARGIN, y); y += 414;
+    }
+    if (cf.position) y = chartInto(p, { cfg: cf.position }, y, 300);
+    if (cf.order) y = chartInto(p, { cfg: cf.order }, y, 300);
+    var ss = rs.startstop;
+    if (ss) {
+      var f1 = function (v, d) { return fx(v, d); }, rows = [
+        ['Acceleration plateau (m/s²)', f1(ss.accel.plateau, 2), 'Deceleration plateau (m/s²)', f1(ss.decel.plateau, 2)],
+        ['Jerk build-up time / jerk', ss.accel.rampIn ? f1(ss.accel.rampIn.t, 2) + ' s / ' + f1(ss.accel.rampIn.jerk, 2) : '-', 'Jerk build-up time / jerk', ss.decel.rampIn ? f1(ss.decel.rampIn.t, 2) + ' s / ' + f1(ss.decel.rampIn.jerk, 2) : '-'],
+        ['Peak jerk at start (m/s³)', f1(ss.jerkStart, 2), 'Peak jerk at stop (m/s³)', f1(ss.jerkStop, 2)],
+        ['Jolt before moving (mg p-p)', f1(ss.joltStart, 1), 'Jolt after stopping (mg p-p)', f1(ss.joltStop, 1)],
+        ['Rollback at start', ss.rollback.found ? f1(ss.rollback.v, 3) + ' m/s, ' + f1(ss.rollback.d * 1000, 0) + ' mm' : 'not seen', 'Creep below 0.1 m/s', f1(ss.creep.t, 2) + ' s, ' + f1(ss.creep.d * 1000, 0) + ' mm']];
+      y = heading(x, 'Start and stop', y + 30) + 8;
+      rows.forEach(function (r, i) {
+        if (i % 2 === 0) { x.fillStyle = '#f5f8fb'; x.fillRect(MARGIN, y - 28, CW, 40); }
+        txt(x, r[0], MARGIN + 8, y, { size: 20, color: '#55677a' }); txt(x, r[1], MARGIN + 360, y, { size: 21, bold: true });
+        txt(x, r[2], MARGIN + 620, y, { size: 20, color: '#55677a' }); txt(x, r[3], MARGIN + 960, y, { size: 21, bold: true }); y += 40;
+      });
+    }
+    wrap(x, 'The phone sees about 0.5-80 Hz. Spectrogram lines show where a rotating part would appear if the lift data is right (solid = 1x, dashed = 2x). A peak that follows a line points to that part; a peak that stays at one frequency points to a resonance. Always confirm on site.', MARGIN, PH - 150, CW, 28, { size: 20, color: '#55677a' });
+    footer(p, 1, 1);
+    return [p.c];
+  }
+
+  root.Report = { deepConfigs: deepConfigs, renderDeep: renderDeep, chartConfigs: chartConfigs, render: render, renderBeforeAfter: renderBeforeAfter, renderBuilding: renderBuilding, TXT: T };
 })(typeof self !== 'undefined' ? self : this);

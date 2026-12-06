@@ -115,7 +115,7 @@ function memStore() {
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await page.screenshot({ path: OUT + '/25_admin_light_mobile.png' });
   await page.locator('#adTbl tr', { hasText: 'rahim' }).first().locator('text=Open').click();
   await page.waitForFunction(() => document.querySelector('#screen-results').classList.contains('active'), null, { timeout: 20000 }); await page.waitForTimeout(500);
-  check('cloud record opens in Results with full analysis', /by rahim/.test(await page.locator('#resTitle').innerText()) && await page.locator('#charts canvas').count() >= 8, await page.locator('#resTitle').innerText());
+  check('cloud record opens in Results with full analysis', /by rahim/i.test(await page.locator('#resTitle').innerText()) && await page.locator('#charts canvas').count() >= 8, await page.locator('#resTitle').innerText());
   check('no Send button / runs note for a cloud record', await page.locator('#btnSend').isHidden() && await page.locator('#runsBox').isHidden());
   const [dl1] = await Promise.all([page.waitForEvent('download'), page.click('#btnPdf')]);
   const pdf = fs.readFileSync(await dl1.path()); check('PDF export works for a cloud record', pdf.slice(0, 5).toString() === '%PDF-' && pdf.length > 50000, pdf.length + ' bytes');
@@ -198,7 +198,7 @@ function memStore() {
   check('admin sees the field tester\'s record through the real fetch path', (await page.locator('#adTbl').innerText()).includes('Real Tower') && (await page.locator('#adTbl').innerText()).includes('tester'));
   await page.screenshot({ path: OUT + '/27_admin_real_desktop_light.png' });
   await page.locator('#adTbl tr', { hasText: 'Real Tower' }).locator('text=Open').click(); await page.waitForTimeout(1500);
-  check('record downloaded and analysed', /by tester/.test(await page.locator('#resTitle').innerText()));
+  check('record downloaded and analysed', /by tester/i.test(await page.locator('#resTitle').innerText()));
   await ctx.close();
 
   /* ===== D. installable web app (PWA) ===== */

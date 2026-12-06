@@ -364,6 +364,8 @@
   }
   function prefix(mask) { var p = new Int32Array(mask.length + 1); for (var i = 0; i < mask.length; i++) p[i + 1] = p[i] + (mask[i] ? 1 : 0); return p; }
 
+  function corrK(c, ax) { var v = c && Number(c[ax]); return v && isFinite(v) && v >= 0.2 && v <= 5 ? v : 1; }
+
   /* ---------------- main analysis ---------------- */
   function analyze(raw, userOpts) {
     var o = Object.assign({}, DEFAULTS, userOpts || {});
@@ -410,6 +412,12 @@
     // the still window and the vibration plots. Hold them at the still-window level instead.
     var avRef = mean(av, c0, c1);
     for (i = 0; i < c0; i++) { av[i] = avRef; h1[i] = 0; h2[i] = 0; }
+    // v2.4.0: optional per-phone correction factors (found by comparing with PMT EVA). They scale the VIBRATION signals only;
+    // speed, height, acceleration and jerk come from the unscaled signal. Default 1.0 = no correction.
+    var kz = corrK(o.corr, 'z'), kx = corrK(o.corr, 'x'), ky = corrK(o.corr, 'y'), avV = av;
+    if (kz !== 1) { avV = new Float64Array(n); for (i = 0; i < n; i++) avV[i] = (av[i] - avRef) * kz + avRef; }
+    if (kx !== 1) for (i = 0; i < n; i++) h1[i] *= kx;
+    if (ky !== 1) for (i = 0; i < n; i++) h2[i] *= ky;
     var calibStd = std(av, c0, c1);
     var magStd = Math.sqrt(Math.pow(std(ax, c0, c1), 2) + Math.pow(std(ay, c0, c1), 2) + Math.pow(std(az, c0, c1), 2));
     if (magStd > 0.10) warnings.push('The phone was not still during the first 3 seconds (movement ' + magStd.toFixed(2) + ' m/s2). Accuracy may be reduced.');
@@ -542,7 +550,7 @@
     } else { bFallback = true; warnings.push('Travel is shorter than ' + (2.2 * bnd).toFixed(1) + ' m, so boundaries 1 and 2 were set at the start and stop of motion.'); }
 
     /* --- weighted vibration signals and peak-to-peak levels (5.4, Annex A) --- */
-    var wz = weightSignal(av, fs, 'Wk'), wx = weightSignal(h1, fs, 'Wd'), wy = weightSignal(h2, fs, 'Wd');
+    var wz = weightSignal(avV, fs, 'Wk'), wx = weightSignal(h1, fs, 'Wd'), wy = weightSignal(h2, fs, 'Wd');
     // Annex B: constant / non-constant acceleration regions
     var zSlow = isoLowpass(z10, 1.0, fs, 2);
     var slope1 = lsqSlope(zSlow, 1.0, fs);
@@ -578,7 +586,7 @@
 
     /* --- broadband (unweighted) vibration, for diagnostics and spectra --- */
     var vibHi = Math.min(o.vibHi, fs / 2.5);
-    var vz = bandpass(av, o.vibLo, vibHi, fs), vx = bandpass(h1, o.vibLo, vibHi, fs), vy = bandpass(h2, o.vibLo, vibHi, fs);
+    var vz = bandpass(avV, o.vibLo, vibHi, fs), vx = bandpass(h1, o.vibLo, vibHi, fs), vy = bandpass(h2, o.vibLo, vibHi, fs);
     var bbLv = function (sig, region) { var lv = ppLevels(sig, b1, b2); return ppSummary(lv, region === 'cons' ? inCons : null); };
     var bb = { z: bbLv(vz, 'cons'), x: bbLv(vx), y: bbLv(vy) };
 
@@ -595,7 +603,7 @@
     if (!constFound) { cs0 = tv0; cs1 = tv1; warnings.push('No steady-speed section was found (short distance?). Spectra use the whole ride.'); }
 
     /* --- ISO 2631-1 weighted rms (supplement) and 1/3-octave spectrum --- */
-    var segZ = av.slice(s, e + 1), segX = h1.slice(s, e + 1), segY = h2.slice(s, e + 1);
+    var segZ = avV.slice(s, e + 1), segX = h1.slice(s, e + 1), segY = h2.slice(s, e + 1);
     var awZ = weightedRms(segZ, fs, 'Wk'), awX = weightedRms(segX, fs, 'Wd'), awY = weightedRms(segY, fs, 'Wd');
     var awMax = Math.max(awZ, awX, awY), comfort = comfortOf(awMax);
     var spZ = msSpectrum(vz.slice(cs0, cs1 + 1), fs, true), spX = msSpectrum(vx.slice(cs0, cs1 + 1), fs, true), spY = msSpectrum(vy.slice(cs0, cs1 + 1), fs, true);
@@ -715,7 +723,7 @@
       diag: diag,
       spectrum: spectrum,
       warnings: warnings,
-      opts: { lpDyn: lpHz, vibLo: o.vibLo, tau: o.tau, knownHeight: o.knownHeight, ratedSpeed: o.ratedSpeed, rollerDiaMm: o.rollerDiaMm, sheaveDiaMm: o.sheaveDiaMm, soundOffset: o.soundOffset },
+      opts: { lpDyn: lpHz, vibLo: o.vibLo, tau: o.tau, knownHeight: o.knownHeight, ratedSpeed: o.ratedSpeed, rollerDiaMm: o.rollerDiaMm, sheaveDiaMm: o.sheaveDiaMm, soundOffset: o.soundOffset, corr: { z: kz, x: kx, y: ky } },
       limits: o.limits, limitSet: o.limitSet || 'reference'
     };
     res.verdicts = evaluate(res.m, o.limits, o.ratedSpeed, sound);
@@ -759,6 +767,7 @@
     lines.push('# building,' + q(meta.building) + ',lift,' + q(meta.lift) + ',from,' + q(meta.from) + ',to,' + q(meta.to) + ',date,' + q(meta.date) + ',method,' + res.method + ',fs_Hz,' + res.fs);
     lines.push('# height_m,' + m.height.toFixed(2) + ',vmax_mps,' + m.vPeak.toFixed(3) + ',V95_mps,' + m.v95.toFixed(3) + ',amax,' + m.aMax.toFixed(3) + ',A95acc,' + m.aA95.toFixed(3) + ',dmax,' + m.dMax.toFixed(3) + ',A95dec,' + m.dA95.toFixed(3) + ',jerk_max,' + m.jMax.toFixed(3));
     lines.push('# mg p-p: X max,' + m.x.max.toFixed(1) + ',X A95,' + m.x.a95.toFixed(1) + ',Y max,' + m.y.max.toFixed(1) + ',Y A95,' + m.y.a95.toFixed(1) + ',Z const max,' + m.zC.max.toFixed(1) + ',Z const A95,' + m.zC.a95.toFixed(1) + ',Z nonconst max,' + m.zN.max.toFixed(1));
+    var cc = res.opts && res.opts.corr; if (cc && (cc.z !== 1 || cc.x !== 1 || cc.y !== 1)) lines.push('# sensor correction applied (vibration only): Z x' + cc.z.toFixed(3) + ', X x' + cc.x.toFixed(3) + ', Y x' + cc.y.toFixed(3));
     lines.push('t_s,a_vertical_mps2,a_10Hz_mps2,jerk_mps3,speed_mps,height_m,baro_height_m,horiz_x_mps2,horiz_y_mps2,w_z_mps2,w_x_mps2,w_y_mps2,region(1=const,2=nonconst)');
     var S = res.series;
     for (var i = 0; i < res.n; i++) {

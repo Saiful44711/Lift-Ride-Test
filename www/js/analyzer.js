@@ -29,8 +29,10 @@
 
   function localRun(msg) {
     if (msg.kind === 'door') return { door: root.LiftDoor.analyze(msg.raw, msg.opts) };
+    if (msg.kind === 'static') return { stat: root.LiftResearch.staticTest(msg.raw, msg.opts) };
     var res = root.LiftCore.analyze(msg.raw, msg.opts);
-    return { res: res, src: msg.lift && root.LiftSource ? root.LiftSource.analyzeRun(res, msg.lift, msg.limits) : null };
+    var rs = null; try { rs = root.LiftResearch ? root.LiftResearch.compute(res, msg.lift) : null; } catch (e) { rs = null; }
+    return { res: res, src: msg.lift && root.LiftSource ? root.LiftSource.analyzeRun(res, msg.lift, msg.limits) : null, research: rs };
   }
   function run(msg) {
     startWorker();
@@ -52,11 +54,13 @@
     if (k) { var hit = recall(k); if (hit) { stats.hits++; return Promise.resolve(hit); } }
     stats.runs++;
     return run({ kind: 'ride', raw: raw, opts: opts, lift: extra.lift || null, limits: extra.limits || null }).then(function (o) {
+      if (o.res) o.res.research = o.research || null;
       var v = { res: o.res, src: o.src || null }; if (k) remember(k, v); return v;
     });
   }
+  function stat(raw, opts) { return run({ kind: 'static', raw: raw, opts: opts }).then(function (o) { return o.stat; }); }
   function door(raw, opts) { return run({ kind: 'door', raw: raw, opts: opts }).then(function (o) { return o.door; }); }
   function forget(cid) { cache = cache.filter(function (c) { return c.k.indexOf(cid + '|') !== 0; }); }
 
-  root.Analyzer = { analyze: analyze, door: door, forget: forget, stats: stats, _reset: function () { cache = []; } };
+  root.Analyzer = { analyze: analyze, door: door, stat: stat, forget: forget, stats: stats, _reset: function () { cache = []; } };
 })(typeof self !== 'undefined' ? self : this);

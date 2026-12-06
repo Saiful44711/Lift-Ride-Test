@@ -40,10 +40,18 @@
     ['x', 'y', 'z'].forEach(function (a) { var s = pick[a], v = new Float64Array(s.length); for (var i = 0; i < s.length; i++) v[i] = s[i] * MG; o[a] = v; });
     return o;
   }
-  function pmtSeries() { return PMT.series(pmtP, mapNow(), $('pmtUnit').value, +$('pmtFs').value || 100); }
+  function pmtSeries() {
+    var p = PMT.series(pmtP, mapNow(), $('pmtUnit').value, +$('pmtFs').value || 100);
+    if ($('pmtKind').value === 'rawW') {           // v2.4.0: PMT raw -> weighted here with the app's own Wk / Wd
+      var fs = +$('pmtFs').value || 100, W = window.LiftCore, o = { t: p.t, sp: p.sp };
+      ['x', 'y', 'z'].forEach(function (a) { o[a] = p[a] ? W.weightSignal(Float64Array.from(p[a]), fs, a === 'z' ? 'Wk' : 'Wd') : p[a]; });
+      return o;
+    }
+    return p;
+  }
   $('pmtAuto').addEventListener('click', function () {
     var cur = A.getCurrent(); if (!cur || !cur.res || !pmtP) { $('pmtMsg').textContent = 'Open a ride result and load a PMT file first.'; return; }
-    var a = appSeries(cur.res, $('pmtKind').value), p = pmtSeries(), r;
+    var a = appSeries(cur.res, $('pmtKind').value === 'rawW' ? 'iso' : $('pmtKind').value), p = pmtSeries(), r;
     if (p.sp) { var sv = cur.res.series.v, av = new Float64Array(sv.length), pv = new Float64Array(p.sp.length), q; for (q = 0; q < sv.length; q++) av[q] = Math.abs(sv[q]); for (q = 0; q < pv.length; q++) pv[q] = Math.abs(p.sp[q]); r = PMT.align(cur.res.t, av, p.t, pv); }   // speed curves line up best
     else r = PMT.align(a.t, a.z, p.t, p.z);
     $('pmtOff').value = r.offset.toFixed(1);
@@ -52,7 +60,7 @@
   $('pmtGo').addEventListener('click', function () {
     var cur = A.getCurrent(); if (!cur || !cur.res) { $('pmtMsg').textContent = 'Open a ride result first.'; return; }
     if (!pmtP) { $('pmtMsg').textContent = 'Load a PMT file first.'; return; }
-    var res = cur.res, m = res.m, a = appSeries(res, $('pmtKind').value), p = pmtSeries(), off = parseFloat($('pmtOff').value) || 0;
+    var res = cur.res, m = res.m, a = appSeries(res, $('pmtKind').value === 'rawW' ? 'iso' : $('pmtKind').value), p = pmtSeries(), off = parseFloat($('pmtOff').value) || 0;
     var rows = PMT.compare(a, p, off, { t0: m.tB1, t1: m.tB2 }), tb = $('pmtTbl'); tb.textContent = '';
     var hr = el('tr'); ['mg', 'App', 'PMT', 'Diff.'].forEach(function (h, i) { hr.appendChild(el('th', i ? 'num' : '', h)); }); tb.appendChild(hr);
     var NAME = { x: 'X', y: 'Y', z: 'Z' };
@@ -71,6 +79,8 @@
       items.push({ id: 'pmt-' + q[0], group: 'time', title: q[1], cfg: { title: q[1] + ' — app against PMT', xlabel: 'Time (s)', xmin: 0, xmax: tEnd, symmetricY: true, vlines: marks,
         series: [{ x: a.t, y: a[q[0]], label: 'App', color: '#0b63c4', width: 1.4 }, { x: tp, y: p[q[0]], label: 'PMT', color: '#d9480f', width: 1.4 }] } });
     });
+    window.__pmtLast = { rows: rows, kind: $('pmtKind').value, lift: (cur.meta.building || '') + ' ' + (cur.meta.lift || ''), date: cur.meta.date, corr: res.opts && res.opts.corr || { z: 1, x: 1, y: 1 } };
+    if ($('pmtAddCorr')) $('pmtAddCorr').disabled = !(rows.length && ($('pmtKind').value === 'iso' || $('pmtKind').value === 'rawW'));
     pmtFor = res; pmtState = { view: {}, cursor: {}, yScale: {} };
     pmtCharts = ChartUI.mount($('pmtCharts'), items, { res: res, state: pmtState }); pmtCharts.redraw();
     $('pmtMsg').textContent = 'Compared.';

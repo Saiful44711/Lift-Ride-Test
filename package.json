@@ -1,10 +1,10 @@
 {
   "name": "lift-ride-meter",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Lift Ride Test — ফোনের sensor দিয়ে লিফটের speed, height, vibration, jerk মাপা (Design & Developed by Md. Saiful Islam)",
   "scripts": {
-    "test": "node tests/core.test.js",
+    "test": "node tests/core.test.js && node tests/research.test.js",
     "sync": "cap sync android"
   },
   "engines": { "node": "22.x" },

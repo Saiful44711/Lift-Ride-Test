@@ -239,8 +239,90 @@
     canvas.__lay = lay;
     return lay;
   }
+
+  /* v2.4.0 heat map (spectrogram). cfg: {width,height,dpr,title,xlabel,ylabel, x:[column centres], y:[row centres, ascending], data: Float32Array (column c, row q at c*nR+q),
+   *   vmax, gamma, xmin,xmax,ymin,ymax, lines:[{x:[],y:[],color,label,dash}], unit, font, colors} */
+  var STOPS = [[0, [8, 6, 40]], [0.2, [60, 20, 110]], [0.42, [150, 40, 110]], [0.62, [225, 80, 60]], [0.82, [250, 170, 40]], [1, [252, 250, 190]]];
+  function ramp(u) {
+    u = Math.max(0, Math.min(1, u));
+    for (var i = 1; i < STOPS.length; i++) if (u <= STOPS[i][0]) {
+      var a = STOPS[i - 1], b = STOPS[i], f = (u - a[0]) / (b[0] - a[0]);
+      return [a[1][0] + (b[1][0] - a[1][0]) * f, a[1][1] + (b[1][1] - a[1][1]) * f, a[1][2] + (b[1][2] - a[1][2]) * f];
+    }
+    return STOPS[STOPS.length - 1][1];
+  }
+  function heatmap(canvas, cfg) {
+    var dpr = cfg.dpr || (root.devicePixelRatio || 1);
+    var W = cfg.width || canvas.clientWidth || 600, H = cfg.height || canvas.clientHeight || 300;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    var ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var C = cfg.colors || themeColors(), F = cfg.font || 12, fam = (typeof document !== 'undefined' && document.body ? getComputedStyle(document.body).fontFamily : '') || 'sans-serif';
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); ctx.font = F + 'px ' + fam; ctx.textBaseline = 'middle';
+    var nC = cfg.x.length, nR = cfg.y.length, L = F * 4.4, R = F * 4.6, T = cfg.title ? F * 2.6 : F * 1.2, B = F * 3.2;
+    var legend = (cfg.lines || []).filter(function (l) { return l.label; });
+    if (legend.length) T += F * 1.6;
+    var pw = W - L - R, ph = H - T - B;
+    var xmin = cfg.xmin !== undefined ? cfg.xmin : cfg.x[0], xmax = cfg.xmax !== undefined ? cfg.xmax : cfg.x[nC - 1];
+    var ymin = cfg.ymin !== undefined ? cfg.ymin : cfg.y[0], ymax = cfg.ymax !== undefined ? cfg.ymax : cfg.y[nR - 1];
+    var vmax = cfg.vmax || 1, gamma = cfg.gamma || 0.6;
+    // one pixel per cell on a small canvas, then scaled up (smooth)
+    var off = document.createElement('canvas'); off.width = nC; off.height = nR;
+    var octx = off.getContext('2d'), img = octx.createImageData(nC, nR), d = img.data, c, q;
+    for (c = 0; c < nC; c++) for (q = 0; q < nR; q++) {
+      var col = ramp(Math.pow(Math.min(1, Math.max(0, cfg.data[c * nR + q] / vmax)), gamma)), px = ((nR - 1 - q) * nC + c) * 4;
+      d[px] = col[0]; d[px + 1] = col[1]; d[px + 2] = col[2]; d[px + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    var dxc = nC > 1 ? (cfg.x[nC - 1] - cfg.x[0]) / (nC - 1) : 1, dyc = nR > 1 ? (cfg.y[nR - 1] - cfg.y[0]) / (nR - 1) : 1;
+    function fx(v) { return L + (v - xmin) / (xmax - xmin) * pw; }
+    function fy(v) { return T + ph - (v - ymin) / (ymax - ymin) * ph; }
+    ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+    ctx.fillStyle = '#080628'; ctx.fillRect(L, T, pw, ph);
+    ctx.imageSmoothingEnabled = true;
+    var x0 = fx(cfg.x[0] - dxc / 2), x1 = fx(cfg.x[nC - 1] + dxc / 2), y0 = fy(cfg.y[nR - 1] + dyc / 2), y1 = fy(cfg.y[0] - dyc / 2);
+    ctx.drawImage(off, x0, y0, x1 - x0, y1 - y0);
+    // expected part frequencies
+    (cfg.lines || []).forEach(function (l) {
+      ctx.strokeStyle = l.color || '#ffffff'; ctx.lineWidth = 1.6; ctx.setLineDash(l.dash || []); ctx.beginPath();
+      var started = false;
+      for (var i = 0; i < l.x.length; i++) { if (l.y[i] === null || !isFinite(l.y[i])) { started = false; continue; } var X = fx(l.x[i]), Y = fy(l.y[i]); if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y); }
+      ctx.stroke(); ctx.setLineDash([]);
+    });
+    ctx.restore();
+    // axes
+    ctx.strokeStyle = C.axis; ctx.strokeRect(L + 0.5, T + 0.5, pw, ph);
+    ctx.fillStyle = C.axis; ctx.textAlign = 'right';
+    var ystep = niceStep(ymax - ymin, Math.max(3, Math.floor(ph / (F * 3.2))));
+    for (var yv = Math.ceil(ymin / ystep) * ystep; yv <= ymax + 1e-9; yv += ystep) { var yy = Math.round(fy(yv)) + 0.5; ctx.fillText(fmt(yv, ystep), L - 6, yy); ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(L + 4, yy); ctx.stroke(); }
+    ctx.textAlign = 'center';
+    var xstep = niceStep(xmax - xmin, Math.max(3, Math.floor(pw / (F * 6))));
+    for (var xv = Math.ceil(xmin / xstep) * xstep; xv <= xmax + 1e-9; xv += xstep) { var xx = Math.round(fx(xv)) + 0.5; ctx.fillText(fmt(xv, xstep), xx, T + ph + F * 1.2); ctx.beginPath(); ctx.moveTo(xx, T + ph); ctx.lineTo(xx, T + ph - 4); ctx.stroke(); }
+    ctx.fillStyle = C.fg; ctx.textAlign = 'left';
+    if (cfg.title) { ctx.font = 'bold ' + (F * 1.1) + 'px ' + fam; ctx.fillText(cfg.title, L, F * 1.3); ctx.font = F + 'px ' + fam; }
+    if (cfg.xlabel) { ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(cfg.xlabel, L + pw / 2, T + ph + F * 2.4); }
+    if (cfg.ylabel) { ctx.save(); ctx.translate(F * 0.9, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore(); }
+    // legend of the part lines
+    var lx = L;
+    ctx.textAlign = 'left';
+    legend.forEach(function (l) { var ly = T - F * 0.9; ctx.strokeStyle = l.color || '#fff'; ctx.lineWidth = 2; ctx.setLineDash(l.dash || []); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + F * 1.6, ly); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = C.fg; ctx.fillText(l.label, lx + F * 2, ly); lx += F * 2.4 + ctx.measureText(l.label).width + F * 0.8; });
+    // colour bar
+    var bx = L + pw + F * 0.9, bw = F * 0.9, k;
+    for (k = 0; k < ph; k++) { var col2 = ramp(1 - k / ph); ctx.fillStyle = 'rgb(' + Math.round(col2[0]) + ',' + Math.round(col2[1]) + ',' + Math.round(col2[2]) + ')'; ctx.fillRect(bx, T + k, bw, 1.5); }
+    ctx.strokeStyle = C.axis; ctx.strokeRect(bx + 0.5, T + 0.5, bw, ph); ctx.fillStyle = C.axis; ctx.textAlign = 'left';
+    [0, 0.5, 1].forEach(function (u) { var v = Math.pow(u, 1 / gamma) * vmax; ctx.fillText(v >= 10 ? v.toFixed(0) : v.toFixed(1), bx + bw + 4, T + ph - u * ph); });
+    ctx.fillText(cfg.unit || 'mg', bx, T - F * 1.5);
+    var lay = { L: L, T: T, pw: pw, ph: ph, W: W, H: H, xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax,
+      xAt: function (px) { return xmin + (px - L) / pw * (xmax - xmin); }, yAt: function (py) { return ymin + (T + ph - py) / ph * (ymax - ymin); },
+      valueAt: function (px, py) {
+        var xv = xmin + (px - L) / pw * (xmax - xmin), yv = ymin + (T + ph - py) / ph * (ymax - ymin);
+        var ci = Math.round((xv - cfg.x[0]) / dxc), ri = Math.round((yv - cfg.y[0]) / dyc);
+        if (ci < 0 || ci >= nC || ri < 0 || ri >= nR) return null;
+        return { t: cfg.x[ci], f: cfg.y[ri], v: cfg.data[ci * nR + ri] };
+      } };
+    canvas.__lay = lay; return lay;
+  }
   function lowerBound(a, v) { var lo = 0, hi = a.length; while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
   function nearest(a, v) { var k = lowerBound(a, v); if (k <= 0) return 0; if (k >= a.length) return a.length - 1; return (v - a[k - 1] <= a[k] - v) ? k - 1 : k; }
 
-  root.Charts = { draw: draw, LIGHT: LIGHT, themeColors: themeColors, nearest: nearest, lowerBound: lowerBound };
+  root.Charts = { draw: draw, heatmap: heatmap, LIGHT: LIGHT, themeColors: themeColors, nearest: nearest, lowerBound: lowerBound };
 })(typeof self !== 'undefined' ? self : this);

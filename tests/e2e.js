@@ -53,7 +53,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   check('meta stored: building, floors, ISO conditions', cur.meta.building === 'Test Tower' && cur.meta.floors === 'G → 12' && cur.meta.fan && cur.meta.placed);
   check('12 charts rendered (sound, X, Y, Z, FFT ...)', (await page.locator('#charts canvas').count()) === 12, String(await page.locator('#charts canvas').count()));
   check('ISO ride-quality table has 4 rows', (await page.locator('#isoTbl tr').count()) === 5);
-  check('performance table has V95 row and Average column', (await page.locator('#perfTbl').innerText()).includes('Average') && (await page.locator('#perfTbl tr').count()) === 7);
+  check('performance table has V95 row and Average column', (await page.locator('#perfTbl').innerText()).toLowerCase().includes('average') && (await page.locator('#perfTbl tr').count()) === 7);
   check('source finder spectrum-peak table present', (await page.locator('#pkTbl tr').count()) >= 2);
   const cov = await page.locator('#runsBox').innerText();
   check('UP/DOWN coverage note (ISO 18738 6.4)', /UP \d, DOWN \d/.test(cov), cov);

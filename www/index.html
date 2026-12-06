@@ -10,6 +10,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/theme24.css">
 </head>
 <body>
 <div class="app">
@@ -73,6 +74,14 @@
             <label>Rail bracket spacing (m)<input id="dBracket" type="number" inputmode="decimal" step="0.1" min="0.5" placeholder="e.g. 2.5"><small class="hint">Distance between rail brackets in metres, from the shaft drawing.</small></label>
           </div>
         </details>
+        <details class="inner" id="expData">
+          <summary>Parameter changes before this run (optional, for tuning tests)</summary>
+          <p class="muted small">Write what you changed in the drive or controller since the last run of this lift. The app keeps it with the record and shows, in History → Experiment log, how each change moved the vibration. Cleared automatically after each recording.</p>
+          <div class="exp-grid" id="expRows"></div>
+          <label>Note<input id="exNote" type="text" placeholder="e.g. speed-loop gain raised, brake delay shortened"></label>
+          <div class="row gap wrap"><button id="exClear" class="btn small-btn" type="button">Clear</button></div>
+          <ul class="hint-list"><li><b>Clear</b> — empties the rows now.</li><li>Change <b>one parameter at a time</b>. If several are changed together, the log cannot tell which one helped.</li></ul>
+        </details>
         <ol class="steps small">
           <li>Put the phone <b>flat</b> on the car floor, near the centre, screen up, top edge towards the car door. Keep feet more than 150 mm away.</li>
           <li>Tap <b>Start</b> and stay <b>completely still for 3 seconds</b> (calibration). Start before the doors close.</li>
@@ -84,7 +93,7 @@
       <div class="card" id="recCard">
         <div class="row between"><h2 id="recTitle">Recording</h2><span id="recState" class="chip">Ready</span></div>
         <div class="grid2">
-          <label>Test type<select id="fTestType"><option value="ride">Ride test (lift run)</option><option value="door">Door test (opening / closing)</option></select><small class="hint">Ride test = the ISO 18738 run between floors. Door test = the phone stays on the car floor while the door opens or closes; the app finds each movement and reports its time, sound and vibration.</small></label>
+          <label>Test type<select id="fTestType"><option value="ride">Ride test (lift run)</option><option value="door">Door test (opening / closing)</option><option value="static">Still measurement (machine room, no ride)</option></select><small class="hint">Ride test = the ISO 18738 run between floors. Door test = the phone stays on the car floor while the door opens or closes; the app finds each movement and reports its time, sound and vibration.</small></label>
           <label id="doorOpts" hidden>Door action<select id="fDoorAction"><option value="open">Opening</option><option value="close">Closing</option><option value="both">Opening + closing</option></select><small class="hint">What you will do after the beep. Record one door action per test, so a movement that stops and restarts (reversal) can be seen.</small></label>
         </div>
         <p id="recWarn" class="alert" role="alert" hidden></p>
@@ -112,6 +121,26 @@
     <!-- ============ RESULTS ============ -->
     <section id="screen-results" class="screen" aria-label="Results">
       <div id="resEmpty" class="card"><p>No result yet. Go to the Measure tab and record a ride, or open a saved record from History.</p></div>
+      <div id="statBody" hidden>
+        <div class="card">
+          <div class="row between wrap"><h2 id="statTitle">Still measurement</h2><span class="chip">Machine room</span></div>
+          <p class="muted small" id="statMeta"></p>
+          <div id="statWarn"></div>
+          <div class="kpis" id="statKpis"></div>
+        </div>
+        <div class="card">
+          <h2>Spectrum</h2>
+          <label>Overlay another still record<select id="statOverlay"></select><small class="hint">Draws the vertical spectrum of another saved still measurement (for example before and after a repair) over this one.</small></label>
+          <canvas id="statChartS" class="chart" aria-label="Narrow-band spectrum"></canvas>
+          <canvas id="statChartT" class="chart" aria-label="One-third octave spectrum"></canvas>
+          <canvas id="statChartB" class="chart" aria-label="Vibration level in 5 second blocks"></canvas>
+          <h3>Largest peaks</h3>
+          <div class="table-wrap"><table id="statTbl"></table></div>
+          <p class="muted small" id="statNote"></p>
+          <div class="row gap wrap"><button id="btnStatCsv" class="btn">CSV data</button></div>
+          <p class="muted small" id="statMsg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
       <div id="doorBody" hidden>
         <div class="card">
           <div class="row between wrap"><h2 id="doorTitle">Door test</h2><span class="chip">Door</span></div>
@@ -172,6 +201,47 @@
           <div id="srcNotes" class="small muted"></div>
           <p class="small"><a href="#" id="srcLiftLink">Enter / change the lift data</a> · Several runs: History → tick runs → Compare.</p>
         </div>
+        <details class="card" id="deepCard">
+          <summary><b>Deep analysis</b> <span class="muted small">— spectrogram, position spectrum, height map, bounce, start / stop</span></summary>
+          <p class="muted small">Calculated with the run. Charts are drawn when you open a tab. Indications only: confirm on site.</p>
+          <div class="seg deep-tabs" id="deepTabs" role="group" aria-label="Deep analysis views">
+            <button class="seg-b active" data-tab="spectro" type="button">Spectrogram</button>
+            <button class="seg-b" data-tab="order" type="button">Position spectrum</button>
+            <button class="seg-b" data-tab="position" type="button">Height map</button>
+            <button class="seg-b" data-tab="bounce" type="button">Bounce</button>
+            <button class="seg-b" data-tab="startstop" type="button">Start / stop</button>
+          </div>
+          <div class="deep-panel" data-panel="spectro">
+            <div class="row gap wrap">
+              <div class="seg" id="dpAx" role="group" aria-label="Axis"><button class="seg-b active" data-ax="z" type="button">Z</button><button class="seg-b" data-ax="x" type="button">X</button><button class="seg-b" data-ax="y" type="button">Y</button></div>
+              <label class="check"><input id="dpLines" type="checkbox" checked> Part lines</label>
+            </div>
+            <canvas id="dpSpec" class="chart tall" aria-label="Spectrogram"></canvas>
+            <p class="muted small" id="dpSpecRead">Tap the picture to read time, frequency and amplitude.</p>
+            <p class="muted small" id="dpSpecNote"></p>
+          </div>
+          <div class="deep-panel" data-panel="order" hidden>
+            <canvas id="dpOrder" class="chart" aria-label="Position spectrum"></canvas>
+            <div class="table-wrap"><table id="dpOrderTbl"></table></div>
+            <p class="muted small" id="dpOrderNote"></p>
+          </div>
+          <div class="deep-panel" data-panel="position" hidden>
+            <div class="row gap wrap">
+              <label class="grow">First rail joint height (m)<input id="dpRailOff" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 1.3"><small class="hint">Height of one rail joint above the lowest point, if known. Joints are then drawn every rail length (set in the lift data).</small></label>
+              <label class="grow">Overlay another run<select id="dpOverlay"></select><small class="hint">Draws the vertical curve of another saved ride, e.g. the DOWN run over an UP run. A bump at the same height in both runs is a fixed shaft item.</small></label>
+            </div>
+            <canvas id="dpPos" class="chart" aria-label="Vibration against height"></canvas>
+            <p class="muted small" id="dpPosNote"></p>
+          </div>
+          <div class="deep-panel" data-panel="bounce" hidden>
+            <canvas id="dpBounce" class="chart" aria-label="Bounce frequency against height"></canvas>
+            <p id="dpBounceTxt" class="small"></p>
+          </div>
+          <div class="deep-panel" data-panel="startstop" hidden>
+            <div class="table-wrap"><table id="dpSsTbl"></table></div>
+            <p class="muted small" id="dpSsNote"></p>
+          </div>
+        </details>
         <div class="card">
           <h2>Correct the height and recalculate</h2>
           <div class="row gap wrap">
@@ -209,11 +279,12 @@
               <label>Y (side-side)<select id="pmtY"></select><small class="hint">PMT column for horizontal Y.</small></label>
               <label>Z (vertical)<select id="pmtZ"></select><small class="hint">PMT column for vertical Z.</small></label>
               <label>Unit of the PMT values<select id="pmtUnit"><option value="mg">mg</option><option value="ms2">m/s²</option><option value="g">g</option></select><small class="hint">Check the PMT column title. mg is the usual PMT unit.</small></label>
-              <label>PMT data is<select id="pmtKind"><option value="iso">ISO filtered (weighted)</option><option value="raw">Raw (unfiltered)</option></select><small class="hint">Compare like with like: ISO filtered with the app's ISO signal, raw with the app's raw signal.</small></label>
+              <label>PMT data is<select id="pmtKind"><option value="iso">ISO filtered (weighted)</option><option value="rawW">PMT raw → ISO weighting applied here</option><option value="raw">Raw (unfiltered)</option></select><small class="hint">Compare like with like: ISO filtered with the app's ISO signal, raw with the app's raw signal.</small></label>
               <label>Sample rate if no time column (Hz)<input id="pmtFs" type="number" step="1" min="1" value="100"><small class="hint">Only used when there is no time column.</small></label>
               <label>Shift of PMT time (s)<input id="pmtOff" type="number" step="0.1" value="0"><small class="hint">Added to the PMT time so the two curves line up. “Auto-align” fills this in.</small></label>
             </div>
-            <div class="row gap wrap"><button id="pmtAuto" class="btn" type="button">Auto-align</button><button id="pmtGo" class="btn primary" type="button">Compare</button></div>
+            <div class="row gap wrap"><button id="pmtAuto" class="btn" type="button">Auto-align</button><button id="pmtGo" class="btn primary" type="button">Compare</button><button id="pmtAddCorr" class="btn" type="button" disabled>Use as correction sample</button></div>
+            <ul class="hint-list"><li><b>Use as correction sample</b> — stores the PMT / App ratio of the A95 values from this ISO comparison. The More tab turns 3 or more samples into a suggested sensor factor.</li><li>The option <b>PMT raw → ISO weighting applied here</b> filters the PMT raw curve with the app's own Wk / Wd weighting. This is an assumption about how PMT filters; check it against a PMT ISO export when you have one.</li></ul>
             <ul class="hint-list"><li><b>Auto-align</b> — finds the time shift that matches the vertical vibration of the two files best.</li><li><b>Compare</b> — draws both curves and fills the table. Use it again after changing a setting.</li></ul>
           </div>
           <div class="table-wrap"><table id="pmtTbl"></table></div>
@@ -226,9 +297,13 @@
             <button id="btnPdf" class="btn primary">PDF report</button>
             <button id="btnCsv" class="btn">CSV data</button>
             <button id="btnRaw" class="btn">Reading file</button>
+            <button id="btnResCsv" class="btn">Research data (CSV)</button>
+            <button id="btnPy" class="btn">Python script</button>
             <button id="btnSend" class="btn" hidden>Send to admin</button>
           </div>
         <ul class="hint-list"><li><b>PDF report</b> — 5-page PMT-style report with tables, curves and the source analysis.</li><li><b>CSV data</b> — every sample (raw, weighted, speed, height, region) for Excel.</li><li><b>Reading file</b> — the full record (with sound). Import it on the PC version to analyse again.</li><li><b>Send to admin</b> — uploads the record to the team cloud. Without internet it is queued.</li></ul>
+          <label class="check"><input id="chkDeepPdf" type="checkbox" checked> Add the deep-analysis page to the PDF</label>
+          <p class="muted small"><b>Research data (CSV)</b> — the raw sensor samples (time, X, Y, Z of the phone, pressure) for your own study in Python, MATLAB or Excel. <b>Python script</b> — a ready script that reads that CSV and draws the spectrogram.</p>
           <p class="muted small">Reading file = the raw sensor data. Open it on the PC version (History → Import) to analyse it again.</p>
           <p class="muted small" id="exportMsg" role="status" aria-live="polite"></p>
         </div>
@@ -246,10 +321,33 @@
         <div class="row gap wrap" id="baBar"><label class="grow">Work done between the runs (printed in the report)<input id="baWork" type="text" placeholder="e.g. Speed loop gain changed, guide shoes replaced"><small class="hint">Optional. One line for the Before / After report.</small></label><button id="btnBA" class="btn small-btn" type="button" disabled>Before / After report (2 selected)</button></div>
         <div class="row gap wrap" id="bldBar"><label class="grow">Building<select id="bldSel"></select><small class="hint">All saved lifts of this building.</small></label><button id="btnBld" class="btn small-btn" type="button" disabled>Building report (PDF)</button></div>
         <p class="muted small" id="histMsg" role="status" aria-live="polite"></p>
-        <div class="row gap wrap" id="cmpBar"><button id="btnCompare" class="btn small-btn" type="button" disabled>Compare selected (0)</button><span class="muted small">Tick 2 or more runs of the same lift (up and down, and if possible a different speed).</span></div>
+        <div class="row gap wrap" id="cmpBar"><button id="btnCompare" class="btn small-btn" type="button" disabled>Compare selected (0)</button><button id="btnRep" class="btn small-btn" type="button" disabled>Repeatability (0)</button><span class="muted small">Tick 2 or more runs of the same lift (up and down, and if possible a different speed).</span></div>
         <ul id="histList" class="hist"></ul>
         <p id="histEmpty" class="muted">No records.</p>
       </div>
+      <div class="card" id="repCard" hidden>
+        <div class="row between wrap"><h2>Repeatability of the selected runs</h2><button id="repClose" class="btn small-btn" type="button">Close</button></div>
+        <div id="repWarn"></div>
+        <div class="table-wrap"><table id="repTbl"></table></div>
+        <p class="muted small" id="repNote"></p>
+        <div class="row gap wrap"><button id="btnRepCsv" class="btn small-btn" type="button">CSV data</button></div>
+      </div>
+      <details class="card" id="expLogCard">
+        <summary><b>Experiment log</b> <span class="muted small">— how each parameter change moved the vibration</span></summary>
+        <p class="muted small">Uses the “Parameter changes” you wrote before each run. Pick one lift and one direction; the runs are listed in time order with the change of every result against the run before.</p>
+        <div class="row gap wrap">
+          <label class="grow">Lift<select id="expLift"></select></label>
+          <label>Direction<select id="expDir"><option value="up">UP</option><option value="down">DOWN</option></select></label>
+          <button id="btnExpShow" class="btn small-btn" type="button">Show</button>
+          <button id="btnExpCsv" class="btn small-btn" type="button">CSV data</button>
+        </div>
+        <ul class="hint-list"><li><b>Show</b> — builds the table and the chart for the chosen lift.</li><li><b>CSV data</b> — saves the table for Excel.</li></ul>
+        <canvas id="expChart" class="chart" aria-label="A95 against run number" hidden></canvas>
+        <div class="table-wrap"><table id="expTbl"></table></div>
+        <h3>Effect of each parameter</h3>
+        <div class="table-wrap"><table id="expSens"></table></div>
+        <p class="muted small" id="expNote"></p>
+      </details>
       <div class="card" id="cmpCard" hidden>
         <div class="row between wrap"><h2>Compare runs — vibration source</h2><button id="cmpClose" class="btn small-btn" type="button">Close</button></div>
         <div id="cmpWarn"></div>
@@ -370,6 +468,23 @@
         <div class="row gap wrap"><button id="paramSave" class="btn" type="button">Save list</button><button id="paramClear" class="btn danger-o" type="button">Remove list</button></div>
         <ul class="hint-list"><li><b>Save list</b> — keeps the pasted lines for the source finder.</li><li><b>Remove list</b> — deletes the stored list from this device.</li></ul>
         <p class="muted small" id="paramMsg" role="status" aria-live="polite"></p>
+      </div>
+      <div class="card" id="corrCard">
+        <h2>Sensor correction (this phone)</h2>
+        <p class="muted small">Optional. If this phone reads higher or lower than PMT EVA on the same ride, you can scale its vibration here. Speed, height, acceleration and jerk are not changed. The report states the factors when they are not 1.00.</p>
+        <div class="grid2">
+          <label>Vertical Z factor<input id="cfZ" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+          <label>Horizontal X factor<input id="cfX" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+          <label>Horizontal Y factor<input id="cfY" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+        </div>
+        <div class="row gap wrap"><button id="cfSave" class="btn" type="button">Save factors</button><button id="cfReset" class="btn" type="button">Reset to 1.00</button></div>
+        <ul class="hint-list"><li><b>Save factors</b> — applies them to every new analysis and to the record you have open.</li><li><b>Reset to 1.00</b> — removes the correction.</li></ul>
+        <h3>Samples from PMT comparisons</h3>
+        <p class="muted small">In Results → Compare with PMT EVA, choose an ISO comparison and tap “Use as correction sample”. After 3 or more samples, a suggested factor appears here.</p>
+        <div class="table-wrap"><table id="cfTbl"></table></div>
+        <p id="cfSuggest" class="small"></p>
+        <div class="row gap wrap"><button id="cfUse" class="btn small-btn" type="button" disabled>Use the suggested factors</button><button id="cfClear" class="btn small-btn danger-o" type="button">Delete samples</button></div>
+        <p class="muted small" id="cfMsg" role="status" aria-live="polite"></p>
       </div>
       <div class="card" id="limitsCard">
         <h2>Limits for pass / fail</h2>
@@ -515,6 +630,7 @@
 <script src="js/charts.js"></script>
 <script src="js/chartui.js"></script>
 <script src="js/door.js"></script>
+<script src="js/research.js"></script>
 <script src="js/analyzer.js"></script>
 <script src="js/drivehints.js"></script>
 <script src="js/pmt.js"></script>
@@ -526,6 +642,8 @@
 <script src="js/sensors.js"></script>
 <script src="js/app.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/deep.js"></script>
+<script src="js/lab.js"></script>
 <script>
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { /* installable PWA is optional */ }); });
