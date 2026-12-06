@@ -125,3 +125,10 @@ main { scroll-behavior: smooth; padding: 14px 12px 20px; }
 .kpi small { white-space: nowrap; font-size: .7rem; }
 .kpi b { white-space: nowrap; }
 @media (min-width: 900px) { .tabs { grid-auto-columns: minmax(0, 150px); justify-content: center; gap: 8px; } }
+
+/* v2.4.2: Limits + Settings tabs, Settings sub-menu */
+.set-nav { position: sticky; top: 0; z-index: 3; display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 0 12px; background: var(--card); box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+.set-nav::-webkit-scrollbar { display: none; }
+.set-nav .seg-b { flex: 1 0 auto; white-space: nowrap; }
+@media (max-width: 420px) { .tabs button svg { padding: 3px 9px; } .tabs button { font-size: .62rem; letter-spacing: .03em; } }
+@media (max-width: 520px) { .set-nav { gap: 2px; padding: 3px; } .set-nav .seg-b { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: .78rem; } }

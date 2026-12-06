@@ -95,16 +95,17 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await page.click('#clGrid');
 
   // manual limits
-  await page.click('[data-tab=more]'); await page.click('#lsMan'); await page.fill('#lMaxv', '5'); await page.locator('#lMaxv').blur(); await page.waitForTimeout(300);
+  await page.click('[data-tab=limits]'); await page.click('#lsMan'); await page.fill('#lMaxv', '5'); await page.locator('#lMaxv').blur(); await page.waitForTimeout(300);
   await shotEl(page, '#limitsCard', '05_limits_manual_mobile.png');
   await page.click('[data-tab=results]'); await page.waitForTimeout(200);
   const vz = await page.evaluate(() => window.__LRM.current.res.verdicts.filter(v => v.key === 'maxz')[0]);
   check('manual limit 5 mg fails the vertical max p-p', vz.limit === 5 && !vz.ok, vz.value.toFixed(1) + ' mg');
   check('chip says Manual limits', (await page.locator('#limChip').innerText()).includes('Manual'));
-  await page.click('[data-tab=more]'); await page.click('#lsRef'); await page.waitForTimeout(200);
+  await page.click('[data-tab=limits]'); await page.click('#lsRef'); await page.waitForTimeout(200);
   check('reference inputs are read-only', await page.locator('#lMaxv').isDisabled() && (await page.locator('#lMaxv').inputValue()) === '30');
 
   // microphone (fake device) + calibration
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=sensors]');
   await page.fill('#sMeter', '60'); await page.click('#btnCal');
   await page.waitForFunction(() => /Calibrated|error|No /.test(document.querySelector('#calMsg').textContent), null, { timeout: 15000 });
   const cal = await page.locator('#calMsg').innerText();
@@ -178,7 +179,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   const apk = await page.evaluate(() => { window.Capacitor = { isNativePlatform: () => true }; return Updater.check(); });
   check('phone: release with a newer build and an APK is found', apk.available && /\.apk$/.test(apk.url) && apk.build === 41, JSON.stringify(apk).slice(0, 160));
   await page.evaluate(() => { delete window.Capacitor; });
-  await page.click('[data-tab=more]'); await page.click('#btnUpdCheck'); await page.waitForTimeout(500);
+  await page.click('[data-tab=limits]'); await page.click('[data-tab=settings]'); await page.click('[data-sgroup=help]'); await page.click('#btnUpdCheck'); await page.waitForTimeout(500);
   check('manual "Check for updates"', /Update available/.test(await page.locator('#updMsg').innerText()), await page.locator('#updMsg').innerText());
   await ctx.close();
   // same build -> no bar

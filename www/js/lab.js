@@ -63,7 +63,7 @@
     });
     if (!ok) { $('pmtMsg').textContent = 'No A95 values to use.'; return; }
     var sm = samples(); sm.push({ date: L.date, lift: L.lift.trim(), ratio: ratio, sugg: sugg }); putSamples(sm); renderSamples();
-    $('pmtMsg').textContent = 'Correction sample stored (' + sm.length + '). See More → Sensor correction.';
+    $('pmtMsg').textContent = 'Correction sample stored (' + sm.length + '). See Settings → Sensors → Sensor correction.';
   });
   fillCorr(); renderSamples();
 

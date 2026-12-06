@@ -84,11 +84,11 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   check('known height (30 m) is applied', Math.abs(h2 - 30) < 0.05, h2.toFixed(2));
 
   /* ---- limits change the verdict ---- */
-  await page.click('[data-tab=more]'); await page.click('#lsMan'); await page.fill('#lJerk', '0.5'); await page.locator('#lJerk').blur(); await page.waitForTimeout(300);
+  await page.click('[data-tab=limits]'); await page.click('#lsMan'); await page.fill('#lJerk', '0.5'); await page.locator('#lJerk').blur(); await page.waitForTimeout(300);
   await page.click('[data-tab=results]'); await page.waitForTimeout(200);
   const bad = await page.locator('#verdictTbl .chip.bad').count();
   check('jerk limit 0.5 shows a failed row', bad >= 1, 'bad=' + bad);
-  await page.click('[data-tab=more]'); await page.click('#btnLimitsReset'); await page.click('#lsRef');
+  await page.click('[data-tab=limits]'); await page.click('#btnLimitsReset'); await page.click('#lsRef');
   await page.click('[data-tab=measure]'); await page.click('#liftData summary');
 
   /* ---- roller guide diagnostics from settings ---- */
@@ -99,7 +99,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   check('FFT chart marks the roller frequency', await page.evaluate(() => { const r = window.__LRM.current.res; return Report.chartConfigs(r, LiftCore.DEFAULT_LIMITS, { lift: { rollerMm: 152 } }).some(c => c.id === 'fftz' && c.cfg.vlines.some(v => /Roller/.test(v.label))); }));
 
   /* ---- sensor check (More tab) ---- */
-  await page.click('[data-tab=more]'); await page.fill('#sOperator', 'Md. Saiful Islam'); await page.fill('#sInstr', 'Test phone'); await page.locator('#sInstr').blur();
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=general]'); await page.fill('#sOperator', 'Md. Saiful Islam'); await page.fill('#sInstr', 'Test phone'); await page.locator('#sInstr').blur();
   await page.click('#btnCheck');
   await page.waitForFunction(() => !document.querySelector('#checkState').hidden, null, { timeout: 20000 });
   const chk = await page.locator('#checkTbl').innerText();

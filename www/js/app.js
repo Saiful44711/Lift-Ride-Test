@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.4.0';
+  var APP_VERSION = '2.4.2';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -75,6 +75,15 @@
     if (name === 'measure') drawLive();
   }
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
+  /* v2.4.2: Settings sub-menu — one group of cards at a time */
+  function showSettingsGroup(g) {
+    document.querySelectorAll('#screen-settings [data-sgroup]').forEach(function (b) { var on = b.dataset.sgroup === g; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('#screen-settings [data-group]').forEach(function (c) { c.hidden = c.dataset.group !== g; });
+    try { localStorage.setItem('liftmeter.setGroup', g); } catch (e) { }
+  }
+  document.querySelectorAll('#screen-settings [data-sgroup]').forEach(function (b) { b.addEventListener('click', function () { showSettingsGroup(b.dataset.sgroup); $('main').scrollTop = 0; }); });
+  (function () { var g = 'general'; try { g = localStorage.getItem('liftmeter.setGroup') || g; } catch (e) { } if (!document.querySelector('#screen-settings [data-sgroup="' + g + '"]')) g = 'general'; showSettingsGroup(g); })();
+  window.__showSettingsGroup = showSettingsGroup;
 
   /* ---------------- sensor status ---------------- */
   var sensorInfo = null;
@@ -396,7 +405,7 @@
       var c = el('td', 'ctr'); c.appendChild(chip(v.ok ? '✓ PASS' : '✗ FAIL', v.ok ? 'ok' : 'bad')); tr.appendChild(c); tb.appendChild(tr);
     });
     var lc = $('limChip'); lc.textContent = S.limitSet === 'manual' ? 'Manual limits' : 'Reference limits'; lc.className = 'chip ' + (S.limitSet === 'manual' ? 'warn' : 'ok');
-    $('limNote').textContent = S.limitSet === 'manual' ? 'Your own limits (More → Limits). ISO 18738 defines the method, not pass / fail values.' :
+    $('limNote').textContent = S.limitSet === 'manual' ? 'Your own limits (Limits tab). ISO 18738 defines the method, not pass / fail values.' :
       'Reference set: speed 92–105 % of rated and acceleration 1.5 m/s² as in GB/T 10058, the other values are common screening values. ISO 18738 defines the method, not pass / fail values. Switch to Manual in More → Limits.';
   }
   var LEVEL_CHIP = { high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low', ''], ok: ['OK', 'ok'] };
@@ -410,7 +419,7 @@
       var dh = window.DriveHints ? DriveHints.lookup(f.key, f.title, Store.loadParams()) : null;
       if (dh) {
         if (dh.list.length) d.appendChild(el('p', 'small drive-hint', 'Drive parameters to look at (from your list): ' + dh.list.map(function (q) { return q.c + ' ' + q.n; }).join(' · ')));
-        else d.appendChild(el('p', 'small muted', dh.have ? 'No parameter in your list matches this finding by name.' : 'Tip: import your drive parameter list (More → Drive parameters) and the matching parameters appear here.'));
+        else d.appendChild(el('p', 'small muted', dh.have ? 'No parameter in your list matches this finding by name.' : 'Tip: import your drive parameter list (Settings → Lift data → Drive parameters) and the matching parameters appear here.'));
       }
       box.appendChild(d);
     });
@@ -460,7 +469,7 @@
   $('clStack').addEventListener('click', function () { S.chartLayout = 'stack'; save(); renderCharts(); });
   $('cLimits').addEventListener('change', function () { S.chartLimits = this.checked; save(); renderCharts(); });
   $('cReset').addEventListener('click', function () { if (chartUI) chartUI.reset(); });
-  $('btnLimitsGo').addEventListener('click', function () { showTab('more'); setTimeout(function () { $('limitsCard').scrollIntoView({ block: 'start' }); }, 50); });
+  $('btnLimitsGo').addEventListener('click', function () { showTab('limits'); });
   $('srcLiftLink').addEventListener('click', function (e) { e.preventDefault(); showTab('measure'); $('liftData').open = true; setTimeout(function () { $('liftData').scrollIntoView({ block: 'start' }); }, 50); });
   function drawAllCharts() {
     if (chartUI) chartUI.redraw();

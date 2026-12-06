@@ -284,7 +284,7 @@
               <label>Shift of PMT time (s)<input id="pmtOff" type="number" step="0.1" value="0"><small class="hint">Added to the PMT time so the two curves line up. “Auto-align” fills this in.</small></label>
             </div>
             <div class="row gap wrap"><button id="pmtAuto" class="btn" type="button">Auto-align</button><button id="pmtGo" class="btn primary" type="button">Compare</button><button id="pmtAddCorr" class="btn" type="button" disabled>Use as correction sample</button></div>
-            <ul class="hint-list"><li><b>Use as correction sample</b> — stores the PMT / App ratio of the A95 values from this ISO comparison. The More tab turns 3 or more samples into a suggested sensor factor.</li><li>The option <b>PMT raw → ISO weighting applied here</b> filters the PMT raw curve with the app's own Wk / Wd weighting. This is an assumption about how PMT filters; check it against a PMT ISO export when you have one.</li></ul>
+            <ul class="hint-list"><li><b>Use as correction sample</b> — stores the PMT / App ratio of the A95 values from this ISO comparison. Settings → Sensors turns 3 or more samples into a suggested sensor factor.</li><li>The option <b>PMT raw → ISO weighting applied here</b> filters the PMT raw curve with the app's own Wk / Wd weighting. This is an assumption about how PMT filters; check it against a PMT ISO export when you have one.</li></ul>
             <ul class="hint-list"><li><b>Auto-align</b> — finds the time shift that matches the vertical vibration of the two files best.</li><li><b>Compare</b> — draws both curves and fills the table. Use it again after changing a setting.</li></ul>
           </div>
           <div class="table-wrap"><table id="pmtTbl"></table></div>
@@ -397,95 +397,8 @@
       </div>
     </section>
 
-    <!-- ============ MORE (settings + guide) ============ -->
-    <section id="screen-more" class="screen" aria-label="More">
-      <div class="card" id="cloudCard">
-        <div class="row between wrap"><h2>Cloud (team)</h2><span id="cloudChip" class="chip">Not connected</span></div>
-        <p class="muted small">Records stay on this phone. Tap <b>Send</b> on a record (History or Results) to send it to the administrator. If there is no internet, it is queued and sent when the internet is back.</p>
-        <label id="cloudUrlRow">Cloud URL (Apps Script web app, ends with /exec — or type demo)
-          <input id="cUrl" type="text" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="none" spellcheck="false"><small class="hint">Web-app address from the administrator. Type demo to try the fictional demo server.</small></label>
-        <div class="row gap wrap" style="margin-top:8px">
-          <button id="cSave" class="btn">Save URL</button>
-          <button id="cSync" class="btn">Send queued now</button>
-          <button id="cLogout" class="btn danger-o">Sign out</button>
-        </div>
-        <ul class="hint-list"><li><b>Save URL</b> — stores the cloud address.</li><li><b>Send queued now</b> — sends records waiting for internet.</li><li><b>Sign out</b> — ends your session on this device.</li></ul>
-        <p id="cMsg" class="muted small" role="status" aria-live="polite"></p>
-        <details class="inner" id="cPwBox"><summary>Change my password</summary>
-          <div class="grid2">
-            <label>Current password<input id="cOld" type="password" autocomplete="current-password"></label>
-            <label>New password (6+ characters)<input id="cNew" type="password" autocomplete="new-password"></label>
-          </div>
-          <button id="cPw" class="btn">Change password</button> <span id="cPwMsg" class="muted small" role="status"></span>
-        </details>
-        <details class="inner" id="cDemoBox" hidden><summary>Demo server</summary>
-          <p class="small muted">Fictional users for trying the app in the browser: <b>admin / admin123</b> and <b>demo / demo123</b>. Data stays in this browser.</p>
-          <button id="cDemoReset" class="btn small-btn danger-o">Clear demo data</button>
-        </details>
-      </div>
-      <div class="card">
-        <h2>Theme and data source</h2>
-        <div class="grid2">
-          <label>Theme
-            <select id="sTheme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select>
-          <small class="hint">Light, dark or follow the phone / PC setting.</small></label>
-          <label>Data source
-            <select id="sSource"><option value="auto">Automatic (phone sensors)</option><option value="demo">DEMO (fictional data)</option></select>
-          <small class="hint">Automatic = real phone sensors. DEMO = fictional sample data for training and testing only.</small></label>
-          <label>DEMO playback speed
-            <select id="sDemoSpeed"><option value="1">1× (real time)</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
-          <small class="hint">How fast a DEMO ride plays back. Has no effect on real measurements.</small></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Instrument and report details</h2>
-        <p class="muted small">Printed in the PDF report (ISO 18738 6.5 a).</p>
-        <div class="grid2">
-          <label>Measured by<input id="sOperator" type="text" placeholder="name(s)" autocomplete="off"><small class="hint">Name of the person who made the measurement. Printed in the PDF report.</small></label>
-          <label>Organisation<input id="sOrg" type="text" placeholder="company / team" autocomplete="off"><small class="hint">Company or team name. Printed in the PDF report.</small></label>
-          <label>Instrument ID<input id="sInstr" type="text" placeholder="e.g. Realme 8 RMX3085" autocomplete="off"><small class="hint">Phone model or an ID for this phone, so results from different phones are not mixed.</small></label>
-        </div>
-        <h3>Sensor check (phone as instrument)</h3>
-        <p class="muted small">Put the phone flat and still, then run a 10-second check. It tests sampling rate, gravity (0 Hz accuracy), noise, resolution and the vibration noise floor, as in ISO 18738 4.6.3. The date is saved as the “last check” in the report.</p>
-        <div class="row gap wrap"><button id="btnCheck" class="btn">Run 10 s sensor check</button><span id="checkState" class="chip" hidden></span></div>
-        <ul class="hint-list"><li><b>Run 10 s sensor check</b> — phone flat and still on a table; checks sample rate, gravity, noise and resolution.</li></ul>
-        <div class="table-wrap"><table id="checkTbl"></table></div>
-        <p class="muted small" id="checkMsg" role="status" aria-live="polite"></p>
-      </div>
-
-      <div class="card" id="liftsCard">
-        <h2>Saved lifts</h2>
-        <p class="muted small">After each real run the app keeps the lift data of that Building + Lift ID. Next time you type the same Building and Lift ID, the height, rated speed and lift data are filled in for you.</p>
-        <ul id="liftList" class="hist"></ul>
-        <p class="muted small" id="liftEmpty">No saved lifts yet.</p>
-      </div>
-      <div class="card" id="paramCard">
-        <h2>Drive parameters</h2>
-        <p class="muted small">Optional. Import the parameter list of your drive (one parameter per line: code, name, optional note — separated by comma, semicolon or tab). When the source finder points at the drive or control, the app shows the parameters of your list whose name matches, for example speed loop gain or S-curve time. Nothing is built in, because parameter numbers differ between models and firmware.</p>
-        <label>Parameter list file<input id="paramFile" type="file" accept=".csv,.txt,.tsv,text/plain,text/csv"><small class="hint">A text or CSV file made from the drive manual. Example line: <code>F2-00, Speed loop proportional gain 1, low speed</code>. It stays on this device.</small></label>
-        <label>…or paste the list here<textarea id="paramText" rows="4" placeholder="code, name, note"></textarea><small class="hint">Paste lines from the manual or a spreadsheet, then tap “Save list”.</small></label>
-        <div class="row gap wrap"><button id="paramSave" class="btn" type="button">Save list</button><button id="paramClear" class="btn danger-o" type="button">Remove list</button></div>
-        <ul class="hint-list"><li><b>Save list</b> — keeps the pasted lines for the source finder.</li><li><b>Remove list</b> — deletes the stored list from this device.</li></ul>
-        <p class="muted small" id="paramMsg" role="status" aria-live="polite"></p>
-      </div>
-      <div class="card" id="corrCard">
-        <h2>Sensor correction (this phone)</h2>
-        <p class="muted small">Optional. If this phone reads higher or lower than PMT EVA on the same ride, you can scale its vibration here. Speed, height, acceleration and jerk are not changed. The report states the factors when they are not 1.00.</p>
-        <div class="grid2">
-          <label>Vertical Z factor<input id="cfZ" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
-          <label>Horizontal X factor<input id="cfX" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
-          <label>Horizontal Y factor<input id="cfY" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
-        </div>
-        <div class="row gap wrap"><button id="cfSave" class="btn" type="button">Save factors</button><button id="cfReset" class="btn" type="button">Reset to 1.00</button></div>
-        <ul class="hint-list"><li><b>Save factors</b> — applies them to every new analysis and to the record you have open.</li><li><b>Reset to 1.00</b> — removes the correction.</li></ul>
-        <h3>Samples from PMT comparisons</h3>
-        <p class="muted small">In Results → Compare with PMT EVA, choose an ISO comparison and tap “Use as correction sample”. After 3 or more samples, a suggested factor appears here.</p>
-        <div class="table-wrap"><table id="cfTbl"></table></div>
-        <p id="cfSuggest" class="small"></p>
-        <div class="row gap wrap"><button id="cfUse" class="btn small-btn" type="button" disabled>Use the suggested factors</button><button id="cfClear" class="btn small-btn danger-o" type="button">Delete samples</button></div>
-        <p class="muted small" id="cfMsg" role="status" aria-live="polite"></p>
-      </div>
+    <!-- ============ LIMITS (v2.4.2) ============ -->
+    <section id="screen-limits" class="screen" aria-label="Limits">
       <div class="card" id="limitsCard">
         <h2>Limits for pass / fail</h2>
         <p class="muted small">ISO 18738 gives the measuring method only, not acceptable values. <b>Reference</b> = default set (speed 92–105 % of rated and acceleration 1.5 m/s² as in GB/T 10058, the rest common screening values). <b>Manual</b> = your own values, e.g. from the contract.</p>
@@ -509,7 +422,76 @@
         <p class="muted small" id="limMsg" role="status"></p>
       </div>
 
-      <div class="card" id="soundSetCard">
+    </section>
+
+    <!-- ============ SETTINGS (v2.4.2: split from More) ============ -->
+    <section id="screen-settings" class="screen" aria-label="Settings">
+      <div class="seg set-nav" role="tablist" aria-label="Settings groups">
+        <button class="seg-b active" data-sgroup="general" type="button">General</button>
+        <button class="seg-b" data-sgroup="sensors" type="button">Sensors</button>
+        <button class="seg-b" data-sgroup="lift" type="button">Lift data</button>
+        <button class="seg-b" data-sgroup="account" type="button">Account</button>
+        <button class="seg-b" data-sgroup="help" type="button">Help</button>
+      </div>
+      <div data-group="general" class="card">
+        <h2>Theme and data source</h2>
+        <div class="grid2">
+          <label>Theme
+            <select id="sTheme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select>
+          <small class="hint">Light, dark or follow the phone / PC setting.</small></label>
+          <label>Data source
+            <select id="sSource"><option value="auto">Automatic (phone sensors)</option><option value="demo">DEMO (fictional data)</option></select>
+          <small class="hint">Automatic = real phone sensors. DEMO = fictional sample data for training and testing only.</small></label>
+          <label>DEMO playback speed
+            <select id="sDemoSpeed"><option value="1">1× (real time)</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
+          <small class="hint">How fast a DEMO ride plays back. Has no effect on real measurements.</small></label>
+        </div>
+      </div>
+
+      <div data-group="general" class="card">
+        <h2>Instrument and report details</h2>
+        <p class="muted small">Printed in the PDF report (ISO 18738 6.5 a).</p>
+        <div class="grid2">
+          <label>Measured by<input id="sOperator" type="text" placeholder="name(s)" autocomplete="off"><small class="hint">Name of the person who made the measurement. Printed in the PDF report.</small></label>
+          <label>Organisation<input id="sOrg" type="text" placeholder="company / team" autocomplete="off"><small class="hint">Company or team name. Printed in the PDF report.</small></label>
+          <label>Instrument ID<input id="sInstr" type="text" placeholder="e.g. Realme 8 RMX3085" autocomplete="off"><small class="hint">Phone model or an ID for this phone, so results from different phones are not mixed.</small></label>
+        </div>
+        <h3>Sensor check (phone as instrument)</h3>
+        <p class="muted small">Put the phone flat and still, then run a 10-second check. It tests sampling rate, gravity (0 Hz accuracy), noise, resolution and the vibration noise floor, as in ISO 18738 4.6.3. The date is saved as the “last check” in the report.</p>
+        <div class="row gap wrap"><button id="btnCheck" class="btn">Run 10 s sensor check</button><span id="checkState" class="chip" hidden></span></div>
+        <ul class="hint-list"><li><b>Run 10 s sensor check</b> — phone flat and still on a table; checks sample rate, gravity, noise and resolution.</li></ul>
+        <div class="table-wrap"><table id="checkTbl"></table></div>
+        <p class="muted small" id="checkMsg" role="status" aria-live="polite"></p>
+      </div>
+
+      <div data-group="general" class="card">
+        <h2>Analysis settings</h2>
+        <div class="grid2">
+          <label>Accel / jerk low-pass (Hz)<input id="aLp" type="number" step="0.5" min="1" max="20"><small class="hint">Low-pass filter for acceleration and jerk. ISO 18738 uses 10 Hz; lower values smooth a noisy phone but are no longer ISO.</small></label>
+          <label>Barometer fusion time constant τ (s)<input id="aTau" type="number" step="0.5" min="0.5" max="10"><small class="hint">How fast the barometer corrects the height. Leave at 2 s unless told otherwise.</small></label>
+          <label class="check"><input id="aBaro" type="checkbox"> Use barometer when the phone has one</label><small class="hint chk">Fuses barometer height when the phone has one. The accelerometer alone also works.</small>
+        </div>
+        <p class="muted small">Defaults follow the standard (10 Hz 2-pole Butterworth, τ = 2 s). A lower low-pass (e.g. 2–4 Hz) gives smoother acceleration and jerk on a noisy phone, but is no longer the ISO value.</p>
+      </div>
+
+      <div data-group="sensors" class="card" id="corrCard">
+        <h2>Sensor correction (this phone)</h2>
+        <p class="muted small">Optional. If this phone reads higher or lower than PMT EVA on the same ride, you can scale its vibration here. Speed, height, acceleration and jerk are not changed. The report states the factors when they are not 1.00.</p>
+        <div class="grid2">
+          <label>Vertical Z factor<input id="cfZ" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+          <label>Horizontal X factor<input id="cfX" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+          <label>Horizontal Y factor<input id="cfY" type="number" inputmode="decimal" step="0.01" min="0.2" max="5" value="1"></label>
+        </div>
+        <div class="row gap wrap"><button id="cfSave" class="btn" type="button">Save factors</button><button id="cfReset" class="btn" type="button">Reset to 1.00</button></div>
+        <ul class="hint-list"><li><b>Save factors</b> — applies them to every new analysis and to the record you have open.</li><li><b>Reset to 1.00</b> — removes the correction.</li></ul>
+        <h3>Samples from PMT comparisons</h3>
+        <p class="muted small">In Results → Compare with PMT EVA, choose an ISO comparison and tap “Use as correction sample”. After 3 or more samples, a suggested factor appears here.</p>
+        <div class="table-wrap"><table id="cfTbl"></table></div>
+        <p id="cfSuggest" class="small"></p>
+        <div class="row gap wrap"><button id="cfUse" class="btn small-btn" type="button" disabled>Use the suggested factors</button><button id="cfClear" class="btn small-btn danger-o" type="button">Delete samples</button></div>
+        <p class="muted small" id="cfMsg" role="status" aria-live="polite"></p>
+      </div>
+      <div data-group="sensors" class="card" id="soundSetCard">
         <h2>Sound level (microphone)</h2>
         <p class="muted small">The phone / PC microphone gives an <b>indicative</b> A-weighted level (FAST, 125 ms). For trustworthy values calibrate once against a sound level meter: put both side by side in a steady noise (e.g. a fan), type the meter reading and tap Calibrate.</p>
         <div class="grid2">
@@ -521,17 +503,46 @@
         <p class="muted small" id="calMsg" role="status" aria-live="polite"></p>
       </div>
 
-      <div class="card">
-        <h2>Analysis settings</h2>
-        <div class="grid2">
-          <label>Accel / jerk low-pass (Hz)<input id="aLp" type="number" step="0.5" min="1" max="20"><small class="hint">Low-pass filter for acceleration and jerk. ISO 18738 uses 10 Hz; lower values smooth a noisy phone but are no longer ISO.</small></label>
-          <label>Barometer fusion time constant τ (s)<input id="aTau" type="number" step="0.5" min="0.5" max="10"><small class="hint">How fast the barometer corrects the height. Leave at 2 s unless told otherwise.</small></label>
-          <label class="check"><input id="aBaro" type="checkbox"> Use barometer when the phone has one</label><small class="hint chk">Fuses barometer height when the phone has one. The accelerometer alone also works.</small>
-        </div>
-        <p class="muted small">Defaults follow the standard (10 Hz 2-pole Butterworth, τ = 2 s). A lower low-pass (e.g. 2–4 Hz) gives smoother acceleration and jerk on a noisy phone, but is no longer the ISO value.</p>
+      <div data-group="lift" class="card" id="liftsCard">
+        <h2>Saved lifts</h2>
+        <p class="muted small">After each real run the app keeps the lift data of that Building + Lift ID. Next time you type the same Building and Lift ID, the height, rated speed and lift data are filled in for you.</p>
+        <ul id="liftList" class="hist"></ul>
+        <p class="muted small" id="liftEmpty">No saved lifts yet.</p>
       </div>
-
-      <div class="card guide" id="guide">
+      <div data-group="lift" class="card" id="paramCard">
+        <h2>Drive parameters</h2>
+        <p class="muted small">Optional. Import the parameter list of your drive (one parameter per line: code, name, optional note — separated by comma, semicolon or tab). When the source finder points at the drive or control, the app shows the parameters of your list whose name matches, for example speed loop gain or S-curve time. Nothing is built in, because parameter numbers differ between models and firmware.</p>
+        <label>Parameter list file<input id="paramFile" type="file" accept=".csv,.txt,.tsv,text/plain,text/csv"><small class="hint">A text or CSV file made from the drive manual. Example line: <code>F2-00, Speed loop proportional gain 1, low speed</code>. It stays on this device.</small></label>
+        <label>…or paste the list here<textarea id="paramText" rows="4" placeholder="code, name, note"></textarea><small class="hint">Paste lines from the manual or a spreadsheet, then tap “Save list”.</small></label>
+        <div class="row gap wrap"><button id="paramSave" class="btn" type="button">Save list</button><button id="paramClear" class="btn danger-o" type="button">Remove list</button></div>
+        <ul class="hint-list"><li><b>Save list</b> — keeps the pasted lines for the source finder.</li><li><b>Remove list</b> — deletes the stored list from this device.</li></ul>
+        <p class="muted small" id="paramMsg" role="status" aria-live="polite"></p>
+      </div>
+      <div data-group="account" class="card" id="cloudCard">
+        <div class="row between wrap"><h2>Cloud (team)</h2><span id="cloudChip" class="chip">Not connected</span></div>
+        <p class="muted small">Records stay on this phone. Tap <b>Send</b> on a record (History or Results) to send it to the administrator. If there is no internet, it is queued and sent when the internet is back.</p>
+        <label id="cloudUrlRow">Cloud URL (Apps Script web app, ends with /exec — or type demo)
+          <input id="cUrl" type="text" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="none" spellcheck="false"><small class="hint">Web-app address from the administrator. Type demo to try the fictional demo server.</small></label>
+        <div class="row gap wrap" style="margin-top:8px">
+          <button id="cSave" class="btn">Save URL</button>
+          <button id="cSync" class="btn">Send queued now</button>
+          <button id="cLogout" class="btn danger-o">Sign out</button>
+        </div>
+        <ul class="hint-list"><li><b>Save URL</b> — stores the cloud address.</li><li><b>Send queued now</b> — sends records waiting for internet.</li><li><b>Sign out</b> — ends your session on this device.</li></ul>
+        <p id="cMsg" class="muted small" role="status" aria-live="polite"></p>
+        <details class="inner" id="cPwBox"><summary>Change my password</summary>
+          <div class="grid2">
+            <label>Current password<input id="cOld" type="password" autocomplete="current-password"></label>
+            <label>New password (6+ characters)<input id="cNew" type="password" autocomplete="new-password"></label>
+          </div>
+          <button id="cPw" class="btn">Change password</button> <span id="cPwMsg" class="muted small" role="status"></span>
+        </details>
+        <details class="inner" id="cDemoBox" hidden><summary>Demo server</summary>
+          <p class="small muted">Fictional users for trying the app in the browser: <b>admin / admin123</b> and <b>demo / demo123</b>. Data stays in this browser.</p>
+          <button id="cDemoReset" class="btn small-btn danger-o">Clear demo data</button>
+        </details>
+      </div>
+      <div data-group="help" class="card guide" id="guide">
         <h2>User guide</h2>
         <details open><summary>1. How to measure</summary>
           <ol>
@@ -561,7 +572,7 @@
         <details><summary>4. Limitations (please read)</summary>
           <ul>
             <li>A phone is not a calibrated instrument. Use this for screening, comparison and troubleshooting, not for certificates or contract disputes. For traceable ISO 18738 results use a calibrated analyser.</li>
-            <li>Sound level is measured with the device microphone. It is not a class 1/2 sound level meter: calibrate it (More → Sound level) and treat the values as indicative.</li>
+            <li>Sound level is measured with the device microphone. It is not a class 1/2 sound level meter: calibrate it (Settings → Sensors → Sound level) and treat the values as indicative.</li>
             <li>The vibration source finder lists <b>probable</b> causes with their evidence. Always confirm on site before replacing parts.</li>
             <li>Sensor noise limits small vibrations. Run the sensor check to see your phone's noise floor; values below about twice the noise floor are only indications.</li>
             <li>Phone sensors sample at up to 200 Hz, so vibration is evaluated up to about 80 Hz (40 Hz at 100 Hz sampling).</li>
@@ -572,7 +583,7 @@
           <p>The PDF report follows the layout of ISO 18738 6.5 (general information, ride-quality results, performance characteristics) with charts. The CSV file has the full time series including the weighted signals and the region flags. On Android a share sheet opens after the file is made; save it to Drive, Files or send it by WhatsApp.</p>
         </details>
       </div>
-      <div class="card">
+      <div data-group="help" class="card">
         <h2>About</h2>
         <p class="small">Lift Ride Test <span id="ver"></span><br>Design &amp; Developed by Md. Saiful Islam</p>
         <div class="row gap wrap"><button id="btnUpdCheck" class="btn small-btn" type="button">Check for updates</button><span id="updMsg" class="muted small" role="status"></span></div>
@@ -617,7 +628,8 @@
     <button role="tab" data-tab="results"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Results</span></button>
     <button role="tab" data-tab="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>History</span></button>
     <button role="tab" data-tab="admin" id="tabAdmin" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M16 5.5a3 3 0 0 1 0 5.8M18 14.2c1.8.7 3 2.3 3 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Admin <b id="adBadge" class="badge" hidden></b></span></button>
-    <button role="tab" data-tab="more"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>More</span></button>
+    <button role="tab" data-tab="limits"><svg viewBox="0 0 24 24"><path d="M4 18h16M4 6h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 3"/><path d="M5 15l4-5 3 3 3-6 4 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Limits</span></button>
+    <button role="tab" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Settings</span></button>
   </nav>
 </div>
 

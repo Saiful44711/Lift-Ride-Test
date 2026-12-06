@@ -69,9 +69,14 @@
       var c = el('td', 'num', d === null ? '–' : (d > 0 ? '+' : '') + d.toFixed(0) + ' %'); if (d !== null && Math.abs(d) > 15) c.className = 'num diff-bad'; tr.appendChild(c); tb.appendChild(tr);
     }
     rows.forEach(function (r) { line(NAME[r.axis] + ' max p-p', r.app.max, r.pmt.max, r.dMax); line(NAME[r.axis] + ' A95', r.app.a95, r.pmt.a95, r.dA95); line(NAME[r.axis] + ' 0-pk', r.app.zp, r.pmt.zp, r.dZp); });
+    var swapNote = '';   // v2.4.1: horizontal axes depend on how the phone lies; tell the user when X and Y look swapped against the PMT
+    try {
+      var sw = PMT.compare({ t: a.t, x: a.y, y: a.x, z: a.z }, p, off, { t0: m.tB1, t1: m.tB2 }), cost = function (rr) { return Math.abs(rr[0].app.max - rr[0].pmt.max) + Math.abs(rr[1].app.max - rr[1].pmt.max); };
+      if (cost(sw) < 0.6 * cost(rows) && cost(rows) > 4) swapNote = ' X and Y look SWAPPED: the app X fits the PMT Y better (and the app Y fits the PMT X). The phone x edge points the other way than the PMT X. Read X and Y crosswise, or turn the phone by 90 degrees.';
+    } catch (e) { }
     var big = rows.filter(function (r) { return r.dMax !== null && Math.abs(r.dMax) > 25; });
     $('pmtNote').textContent = 'Window: boundary 1 to boundary 2 (' + m.tB1.toFixed(1) + '–' + m.tB2.toFixed(1) + ' s). Both curves are evaluated here with the same zero-crossing method, so the difference is the sensors, not the arithmetic. Differences above 15 % are marked.' +
-      (big.length ? ' ' + big.map(function (r) { return r.axis.toUpperCase(); }).join(', ') + ' differ by more than 25 %: the usual causes are a different mounting spot, a soft mat or cover under the phone, or a different orientation (X and Y swapped). Put both devices side by side, fixed, same direction.' : '');
+      swapNote + (big.length ? ' ' + big.map(function (r) { return r.axis.toUpperCase(); }).join(', ') + ' differ by more than 25 %: the usual causes are a different mounting spot, a soft mat or cover under the phone, or a different orientation (X and Y swapped). Put both devices side by side, fixed, same direction.' : '');
     // charts
     var tp = new Float64Array(p.t.length); for (var i = 0; i < tp.length; i++) tp[i] = p.t[i] + off;
     var tEnd = res.t[res.t.length - 1], marks = [{ x: m.tB1, label: 'B1' }, { x: m.tB2, label: 'B2' }], items = [];
@@ -126,7 +131,7 @@
       li.appendChild(info); li.appendChild(del); ul.appendChild(li);
     });
   }
-  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.tab === 'more') renderLifts(); }); });
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.tab === 'settings') renderLifts(); }); });
   renderLifts();
 
   /* ============ Drive parameter list ============ */

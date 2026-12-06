@@ -13,7 +13,7 @@
   /* ---------------- DEMO server (browser only, fictional, NOT secure) ---------------- */
   var demo = null;
   function demoLoad() { try { return JSON.parse(localStorage.getItem(DEMO_KEY) || 'null'); } catch (e) { return null; } }
-  function demoSave() { try { localStorage.setItem(DEMO_KEY, JSON.stringify(demo.db)); } catch (e) { throw new Error('Demo storage is full. Clear demo data in More.'); } }
+  function demoSave() { try { localStorage.setItem(DEMO_KEY, JSON.stringify(demo.db)); } catch (e) { throw new Error('Demo storage is full. Clear demo data in Settings → Account.'); } }
   function weakHex(s) { // NOT cryptographic: demo only
     var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }

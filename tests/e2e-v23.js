@@ -138,8 +138,8 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await page.fill('#fBuilding', 'plaza k'); await page.locator('#fBuilding').dispatchEvent('change'); await page.fill('#fLift', 'P-9'); await page.locator('#fLift').dispatchEvent('change'); await page.waitForTimeout(300);
   check('typing the same Building + Lift ID fills the saved data', (await page.inputValue('#fHeight')) === '31.5' && (await page.inputValue('#fRated')) === '1.75' && await page.locator('#profNote').isVisible());
   check('datalist offers the saved building', await page.evaluate(() => Array.from(document.querySelectorAll('#dlBuild option')).some(o => o.value === 'Plaza K')));
-  await page.click('[data-tab=more]'); await page.waitForTimeout(200);
-  check('More → Saved lifts lists it', (await page.locator('#liftList').innerText()).includes('Plaza K'));
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=lift]'); await page.waitForTimeout(200);
+  check('Settings → Saved lifts lists it', (await page.locator('#liftList').innerText()).includes('Plaza K'));
   await shot(page, '#liftsCard', '04_savedlifts.png');
 
   // fake sensors for the motion warnings
@@ -166,7 +166,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await page.click('#btnStop').catch(() => {}); await page.waitForTimeout(1200);
 
   /* ---------- 7. drive parameters ---------- */
-  await page.click('[data-tab=more]');
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=lift]');
   await page.fill('#paramText', 'Code,Name,Note\nF2-00,Speed loop proportional gain 1,low speed\nF2-01,Speed loop integral time 1\nF3-05,S-curve acceleration start time');
   await page.click('#paramSave'); await page.waitForTimeout(200);
   check('parameter list saved', /3 parameters saved/.test(await page.locator('#paramMsg').innerText()), await page.locator('#paramMsg').innerText());
@@ -179,7 +179,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   ctx = await newCtx(1366, 900, 'dark'); page = await open(ctx, '?source=demo&demoSpeed=25&seed=14'); await record(page);
   await page.click('#pmtCard summary'); await page.waitForTimeout(300);
   await shot(page, '#chartTools', '07_desktop_dark_charttools.png');
-  await page.click('[data-tab=more]'); await page.waitForTimeout(300); await page.screenshot({ path: OUT + '/08_desktop_dark_more.png', fullPage: false });
+  await page.click('[data-tab=settings]'); await page.waitForTimeout(300); await page.screenshot({ path: OUT + '/08_desktop_dark_more.png', fullPage: false });
   await page.click('[data-tab=measure]'); await page.selectOption('#fTestType', 'door'); await page.waitForTimeout(200); await shot(page, '#recCard', '09_desktop_dark_doorsetup.png');
   await ctx.close();
 

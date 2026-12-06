@@ -62,11 +62,11 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   /* correction factor */
   const a95 = () => page.evaluate(() => window.__LRM.current.res.m.zC.a95);
   const before = await a95();
-  await page.click('[data-tab=more]'); await page.fill('#cfZ', '0.8'); await page.click('#cfSave'); await page.waitForTimeout(1500);
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=sensors]'); await page.fill('#cfZ', '0.8'); await page.click('#cfSave'); await page.waitForTimeout(1500);
   await page.click('[data-tab=results]'); await page.waitForFunction(() => !document.querySelector('#resBody').classList.contains('busy')); await page.waitForTimeout(300);
   const after = await a95(); check('correction Z 0.8 reduces A95 vertical to 80 %', Math.abs(after / before - 0.8) < 0.02, (after / before).toFixed(3));
   check('CSV of the corrected run states the factor', /sensor correction applied/.test((await download(page, '#btnCsv')).text));
-  await page.click('[data-tab=more]'); await page.click('#cfReset'); await page.waitForTimeout(800);
+  await page.click('[data-tab=settings]'); await page.click('[data-sgroup=sensors]'); await page.click('#cfReset'); await page.waitForTimeout(800);
 
   /* PMT option rawW and correction sample */
   check('PMT compare offers "raw -> ISO weighting here"', await page.evaluate(() => [...document.querySelectorAll('#pmtKind option')].some(o => o.value === 'rawW')));

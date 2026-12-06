@@ -35,7 +35,7 @@ function memStore() {
     return { ctx, page };
   }
   const runDemo = async (page) => { await page.click('[data-tab=measure]'); await page.click('#btnStart'); await page.waitForFunction(() => document.querySelector('#screen-results').classList.contains('active'), null, { timeout: 40000 }); await page.waitForTimeout(400); };
-  const tab = async (page, t) => { await page.click(`[data-tab=${t}]`); await page.waitForTimeout(250); };
+  const tab = async (page, t) => { if (t === 'more') { await page.click('[data-tab=settings]'); await page.click('[data-sgroup=account]'); } else await page.click(`[data-tab=${t}]`); await page.waitForTimeout(250); };
 
   /* ===== A. demo server: sign-in, manual send, access request + approval, admin ===== */
   let { ctx, page } = await newPage(390, 844, 'dark');
@@ -133,7 +133,7 @@ function memStore() {
   const before = await page.locator('#adTbl tr').count();
   const delBtn = page.locator('#adTbl tr', { hasText: 'rahim' }).first().locator('button.danger-o'); await delBtn.click(); await delBtn.click(); await page.waitForTimeout(700);
   check('admin deletes a record (two taps)', await page.locator('#adTbl tr').count() === before - 1);
-  await page.click('[data-tab=more]'); await page.click('#cLogout'); await page.waitForTimeout(300);
+  await tab(page, 'more'); await page.click('#cLogout'); await page.waitForTimeout(300);
   await page.fill('#lgUser', 'wal-1001'); await page.fill('#lgPass', 'sumon123'); await page.click('#lgGo'); await page.waitForTimeout(500);
   check('approved user can now sign in', await page.locator('#loginOv').isHidden() && /Sumon Ahmed/.test(await page.locator('#cloudChip').innerText()));
   await ctx.close();
