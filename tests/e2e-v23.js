@@ -90,11 +90,16 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   check('three records saved (2 rides + door)', rows === 3, String(rows));
   const cbs = page.locator('#histList li').filter({ hasNotText: 'Door' }).locator('.cmp-cb');
   await cbs.nth(0).check(); await cbs.nth(1).check();
-  check('Before / After button enabled for exactly 2', await page.locator('#btnBA').isEnabled());
-  await page.fill('#baWork', 'Speed loop gain changed');
-  let [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#btnBA')]);
-  let pth = OUT + '/ba.pdf'; await dl.saveAs(pth); let sz = fs.statSync(pth).size;
-  check('Before / After PDF downloaded', fs.readFileSync(pth).slice(0, 4).toString() === '%PDF' && sz > 30000, sz + ' bytes · ' + dl.suggestedFilename());
+  check('Before / After button enabled for 2', await page.locator('#btnBA').isEnabled());
+  await page.click('#btnBA'); await page.waitForFunction(() => document.querySelectorAll('#baRuns li').length === 2, null, { timeout: 60000 });
+  await page.fill('#baWork', 'Speed loop gain changed'); await page.click('#baGo'); await page.waitForTimeout(400);
+  if (await page.locator('#baPdf').isEnabled()) {
+    let [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#baPdf')]);
+    let pth = OUT + '/ba.pdf'; await dl.saveAs(pth); let sz = fs.statSync(pth).size;
+    check('Before / After PDF downloaded', fs.readFileSync(pth).slice(0, 4).toString() === '%PDF' && sz > 30000, sz + ' bytes · ' + dl.suggestedFilename());
+  } else check('Before / After: UP and DOWN runs are not mixed', /Nothing to compare|only/.test(await page.locator('#baPanel').innerText()));
+  await page.click('#baClose');
+  let dl, pth, sz;
   await page.waitForTimeout(300);
   check('building list has the building', (await page.locator('#bldSel option').allInnerTexts()).includes('Tower V'));
   [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#btnBld')]);

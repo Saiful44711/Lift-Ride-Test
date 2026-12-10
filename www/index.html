@@ -314,14 +314,22 @@
     <section id="screen-history" class="screen" aria-label="History">
       <div class="card">
         <div class="row between wrap"><h2>Saved records</h2><div class="row gap wrap"><button id="btnImport" class="btn small-btn">Import reading file</button><button id="btnClearAll" class="btn small-btn danger-o">Delete all</button></div></div>
-        <ul class="hint-list"><li><b>Import reading file</b> — opens a .lrm.json file sent from a phone.</li><li><b>Delete all</b> — removes every record on this device (cloud copies stay).</li><li><b>Compare selected</b> — tick 2 or more runs of the same lift, then compare them to find the vibration source.</li></ul>
+        <ul class="hint-list"><li><b>Import reading file</b> — opens a .lrm.json file sent from a phone.</li><li><b>Delete all</b> — removes every record on this device (cloud copies stay).</li><li><b>Compare selected</b> — tick 2 or more runs of the same lift, then compare them to find the vibration source.</li><li><b>Before / After</b> — tick the runs taken before and after a repair or adjustment (same lift; ideally UP and DOWN on each side) to see what changed.</li></ul>
         <input id="fileImport" type="file" accept=".json,.lrm,application/json" hidden>
         <p id="impMsg" class="muted small" role="status" aria-live="polite"></p>
         <p id="syncLine" class="muted small" hidden></p>
-        <div class="row gap wrap" id="baBar"><label class="grow">Work done between the runs (printed in the report)<input id="baWork" type="text" placeholder="e.g. Speed loop gain changed, guide shoes replaced"><small class="hint">Optional. One line for the Before / After report.</small></label><button id="btnBA" class="btn small-btn" type="button" disabled>Before / After report (2 selected)</button></div>
         <div class="row gap wrap" id="bldBar"><label class="grow">Building<select id="bldSel"></select><small class="hint">All saved lifts of this building.</small></label><button id="btnBld" class="btn small-btn" type="button" disabled>Building report (PDF)</button></div>
         <p class="muted small" id="histMsg" role="status" aria-live="polite"></p>
-        <div class="row gap wrap" id="cmpBar"><button id="btnCompare" class="btn small-btn" type="button" disabled>Compare selected (0)</button><button id="btnRep" class="btn small-btn" type="button" disabled>Repeatability (0)</button><span class="muted small">Tick 2 or more runs of the same lift (up and down, and if possible a different speed).</span></div>
+        <div class="row gap wrap" id="cmpBar"><button id="btnCompare" class="btn small-btn" type="button" disabled>Compare selected (0)</button><button id="btnRep" class="btn small-btn" type="button" disabled>Repeatability (0)</button><button id="btnBA" class="btn small-btn primary" type="button" disabled>Before / After (0)</button><span class="muted small">Tick 2 or more runs of the same lift (up and down, and if possible a different speed).</span></div>
+        <div id="baPanel" class="ba-panel" hidden>
+          <div class="row between wrap"><h2>Before / After</h2><button id="baClose" class="btn small-btn" type="button">Close</button></div>
+          <p class="muted small">Runs are split at the largest time gap. Tap a run to move it to the other side. UP is compared with UP and DOWN with DOWN; several runs on a side are averaged.</p>
+          <ul id="baRuns" class="ba-runs"></ul>
+          <label>Work done between the runs<input id="baWork" type="text" placeholder="e.g. Guide shoes replaced, speed loop gain changed"><small class="hint">Optional. Printed in the PDF and CSV.</small></label>
+          <div class="row gap wrap"><button id="baGo" class="btn primary" type="button">Show the difference</button><button id="baPdf" class="btn small-btn" type="button" disabled>PDF</button><button id="baCsv" class="btn small-btn" type="button" disabled>CSV</button></div>
+          <p id="baMsg" class="muted small" role="status" aria-live="polite"></p>
+          <div id="baOut"></div>
+        </div>
         <ul id="histList" class="hist"></ul>
         <p id="histEmpty" class="muted">No records.</p>
       </div>
@@ -643,6 +651,7 @@
 <script src="js/chartui.js"></script>
 <script src="js/door.js"></script>
 <script src="js/research.js"></script>
+  <script src="js/ba.js"></script>
 <script src="js/analyzer.js"></script>
 <script src="js/drivehints.js"></script>
 <script src="js/pmt.js"></script>

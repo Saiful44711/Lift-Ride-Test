@@ -93,19 +93,106 @@
   $('pmtCard').addEventListener('toggle', function () { var cur = A.getCurrent(); if (pmtFor && (!cur || cur.res !== pmtFor)) { $('pmtTbl').textContent = ''; $('pmtCharts').textContent = ''; $('pmtNote').textContent = ''; pmtCharts = null; pmtFor = null; } });
   window.PmtUI = { redraw: function () { if (pmtCharts) pmtCharts.redraw(); } };
 
-  /* ============ Before / After report ============ */
+  /* ============ Before / After (v2.5.0: on screen, several runs per side, UP with UP / DOWN with DOWN) ============ */
+  var baItems = null, baOut = null;
+  function baDirTxt(d) { return d === 'up' ? '↑ UP' : '↓ DOWN'; }
+  function baRenderRuns() {
+    var ul = $('baRuns'); ul.textContent = '';
+    baItems.slice().sort(function (a, b) { return BeforeAfter._whenOf(a) - BeforeAfter._whenOf(b); }).forEach(function (it) {
+      var li = document.createElement('li'); li.className = 'ba-run ' + it.side;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ba-side ' + it.side; b.textContent = it.side === 'before' ? 'BEFORE' : 'AFTER';
+      b.setAttribute('aria-label', 'Move this run to ' + (it.side === 'before' ? 'After' : 'Before'));
+      var t = document.createElement('span'); t.className = 'ba-run-t';
+      t.textContent = (it.meta.date || '') + ' · ' + (it.res ? baDirTxt(it.res.m.direction) : '') + ' · ' + (it.meta.lift || '');
+      li.appendChild(b); li.appendChild(t);
+      li.addEventListener('click', function () { it.side = it.side === 'before' ? 'after' : 'before'; baRenderRuns(); $('baOut').textContent = ''; $('baPdf').disabled = $('baCsv').disabled = true; baOut = null; });
+      ul.appendChild(li);
+    });
+  }
   $('btnBA').addEventListener('click', function () {
-    var ids = A.getCmpSel(); if (ids.length !== 2) return;
-    var msg = $('histMsg'); msg.textContent = 'Preparing the Before / After report…'; $('btnBA').disabled = true;
+    var ids = A.getCmpSel(); if (ids.length < 2) return;
+    var msg = $('baMsg'); $('baPanel').hidden = false; $('baOut').textContent = ''; baOut = null; $('baPdf').disabled = $('baCsv').disabled = true;
+    msg.textContent = 'Analysing the selected runs…'; $('baRuns').textContent = '';
     Promise.all(ids.map(function (id) { return Store.get(id); })).then(function (recs) {
-      if (recs.some(function (r) { return !r; })) throw new Error('A selected record was not found.');
-      if (recs.some(function (r) { return r.meta.kind === 'door'; })) throw new Error('Door tests cannot be used here. Select two ride records.');
-      recs.sort(function (a, b) { return a.created - b.created; });          // older run = before
-      return Promise.all(recs.map(function (r) { return Analyzer.analyze(r.raw, A.analysisOpts(r.meta), { cid: 'r' + r.id }).then(function (o) { return { meta: r.meta, res: o.res }; }); }));
-    }).then(function (pair) {
-      var pages = Report.renderBeforeAfter(pair[0], pair[1], A.effLimits(), { work: $('baWork').value, limitSet: A.S.limitSet });
-      return pdfOut(pages, 'Before After ' + (pair[1].meta.lift || ''), 'LiftRide_BeforeAfter_' + A.safeName(pair[1].meta.lift) + '_' + pair[1].meta.date.replace(/[: -]/g, '').slice(0, 12) + '.pdf');
-    }).then(function (m) { msg.textContent = m + ' (the older run is “Before”).'; }).catch(function (e) { msg.textContent = '⚠ ' + (e && e.message || e); }).then(function () { $('btnBA').disabled = A.getCmpSel().length !== 2; });
+      recs = recs.filter(function (r) { return r && r.meta.kind !== 'door' && r.meta.kind !== 'static'; });
+      if (recs.length < 2) throw new Error('Select at least two ride runs (door tests and still measurements cannot be used).');
+      return Promise.all(recs.map(function (r) { return Analyzer.analyze(r.raw, A.analysisOpts(r.meta), { cid: 'r' + r.id }).then(function (o) { return { meta: r.meta, res: o.res, created: r.created, id: r.id }; }); }));
+    }).then(function (items) {
+      baItems = items; BeforeAfter.autoSplit(items).forEach(function (s, i) { items[i].side = s; });
+      baRenderRuns(); msg.textContent = 'Check the Before / After split, then tap “Show the difference”.';
+      $('baPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }).catch(function (e) { msg.textContent = '⚠ ' + (e && e.message || e); });
+  });
+  $('baClose').addEventListener('click', function () { $('baPanel').hidden = true; baItems = baOut = null; });
+  function baCell(r) {
+    var td = document.createElement('td'); td.className = 'num ba-v-' + r.verdict; td.setAttribute('data-l', 'Change');
+    var word = { better: 'better', worse: 'worse', same: 'no real change', noise: 'near sensor noise', changed: 'changed', 'n/a': '' }[r.verdict];
+    td.innerHTML = '<b>' + (r.pct === null ? '–' : (Math.abs(r.pct) < 0.5 ? '0' : (r.pct > 0 ? '+' : '') + r.pct.toFixed(0)) + ' %') + '</b><small>' + word + '</small>';
+    return td;
+  }
+  function baMean(s, dp) { return s.mean === null ? '–' : s.mean.toFixed(dp) + (s.n > 1 ? ' ±' + s.sd.toFixed(dp) : ''); }
+  $('baGo').addEventListener('click', function () {
+    if (!baItems) return;
+    var out = BeforeAfter.compute(baItems), box = $('baOut'); box.textContent = ''; baOut = out;
+    out.warnings.forEach(function (w) { var p = document.createElement('p'); p.className = 'alert'; p.textContent = '⚠ ' + w; box.appendChild(p); });
+    out.groups.forEach(function (g) {
+      var sec = document.createElement('section'); sec.className = 'ba-group';
+      var h = document.createElement('h3'); h.textContent = baDirTxt(g.dir) + ' — Before ' + g.before.length + ' run(s), After ' + g.after.length + ' run(s)'; sec.appendChild(h);
+      if (g.tally) {
+        var t = g.tally, sum = document.createElement('div'); sum.className = 'ba-tally';
+        sum.innerHTML = '<span class="ba-t better"><b>' + t.better + '</b>better</span><span class="ba-t worse"><b>' + t.worse + '</b>worse</span><span class="ba-t same"><b>' + t.same + '</b>no real change</span>';
+        sec.appendChild(sum);
+      }
+      g.warnings.forEach(function (w) { var p = document.createElement('p'); p.className = 'alert'; p.textContent = '⚠ ' + w; sec.appendChild(p); });
+      if (g.rows.length) {
+        var wrapT = document.createElement('div'); wrapT.className = 'table-wrap'; var tb = document.createElement('table'); tb.className = 'ba-table';
+        tb.innerHTML = '<tr><th>Quantity</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th></tr>';
+        g.rows.forEach(function (r) {
+          var tr = document.createElement('tr');
+          tr.innerHTML = '<td>' + r.label + ' <small>' + r.unit + '</small></td><td class="num" data-l="Before">' + baMean(r.before, r.dp) + '</td><td class="num" data-l="After">' + baMean(r.after, r.dp) + '</td>';
+          tr.appendChild(baCell(r)); tb.appendChild(tr);
+        });
+        wrapT.appendChild(tb); sec.appendChild(wrapT);
+      }
+      if (g.peaks.length) {
+        var ph = document.createElement('h4'); ph.textContent = 'Frequency peaks (which vibration went away or appeared)'; sec.appendChild(ph);
+        var ul = document.createElement('ul'); ul.className = 'ba-peaks';
+        g.peaks.forEach(function (p) {
+          var li = document.createElement('li'); li.className = 'ba-p-' + p.kind;
+          var w = { gone: 'gone', 'new': 'NEW', lower: 'lower', higher: 'higher', same: 'unchanged' }[p.kind];
+          li.innerHTML = '<b>' + p.f.toFixed(1) + ' Hz ' + p.axis + '</b> ' + p.before.toFixed(1) + ' → ' + p.after.toFixed(1) + ' mg <span class="chip">' + w + '</span>';
+          ul.appendChild(li);
+        });
+        sec.appendChild(ul);
+      }
+      if (g.spec && g.spec.before.z && g.spec.after.z) {
+        var cv = document.createElement('canvas'); cv.className = 'ba-chart'; sec.appendChild(cv);
+        g._chart = { cv: cv, cfg: { title: 'Vertical Z spectrum (steady speed)', xlabel: 'Hz', ylabel: 'mg', ymin: 0, xmin: 0, xmax: 60, legendRow: true,
+          series: [{ x: g.spec.before.z.f, y: g.spec.before.z.y, label: 'Before', color: '#8a96a3', width: 1.6 }, { x: g.spec.after.z.f, y: g.spec.after.z.y, label: 'After', color: '#0b63c4', width: 1.6 }] } };
+      }
+      box.appendChild(sec);
+    });
+    baDraw();
+    $('baPdf').disabled = $('baCsv').disabled = !out.groups.some(function (g) { return g.rows.length; });
+    $('baMsg').textContent = out.groups.some(function (g) { return g.rows.length; }) ? 'Green = lower (better), red = higher (worse), grey = inside the run-to-run scatter (at least 5 %).' : 'Nothing to compare: each direction needs runs on both sides.';
+  });
+  function baDraw() {
+    if (!baOut) return;
+    baOut.groups.forEach(function (g) {
+      if (!g._chart) return; var w = g._chart.cv.parentNode ? g._chart.cv.parentNode.clientWidth : 340;
+      Charts.draw(g._chart.cv, Object.assign({}, g._chart.cfg, { width: Math.max(280, w), height: 240, dpr: window.devicePixelRatio || 1, colors: Charts.themeColors ? Charts.themeColors() : undefined }));
+    });
+  }
+  window.addEventListener('resize', function () { if (!$('baPanel').hidden) baDraw(); });
+  window.BAUI = { redraw: baDraw };
+  $('baCsv').addEventListener('click', function () {
+    if (!baOut) return; var it = baItems[0];
+    A.saveFile('LiftRide_BeforeAfter_' + A.safeName(it.meta.lift) + '.csv', 'text/csv', '﻿' + BeforeAfter.csv(baOut, { work: $('baWork').value })).then(function (m) { $('baMsg').textContent = m; });
+  });
+  $('baPdf').addEventListener('click', function () {
+    if (!baOut) return; var it = baItems[baItems.length - 1];
+    var pages = Report.renderBA2(baOut, A.effLimits(), { work: $('baWork').value, limitSet: A.S.limitSet, meta: it.meta });
+    pdfOut(pages, 'Before After ' + (it.meta.lift || ''), 'LiftRide_BeforeAfter_' + A.safeName(it.meta.lift) + '_' + String(it.meta.date || '').replace(/[: -]/g, '').slice(0, 12) + '.pdf').then(function (m) { $('baMsg').textContent = m; }).catch(function (e) { $('baMsg').textContent = '⚠ ' + (e && e.message || e); });
   });
 
   /* ============ Building report ============ */

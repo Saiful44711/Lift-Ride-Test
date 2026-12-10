@@ -101,6 +101,10 @@ function memStore() {
   await page.waitForFunction(() => document.querySelectorAll('#adTbl tr').length >= 5, null, { timeout: 15000 });
   const nRows = await page.locator('#adTbl tr').count() - 1;
   check('admin sees every user\'s sent records (3 seeded + 1 sent)', nRows === 4, 'rows=' + nRows);
+  { const ds = await page.evaluate(() => [window.__adDate('Thu Dec 03 2026 14:00:00 GMT+0600 (Bangladesh Standard Time)'), window.__adDate('2026-11-23 10:00'), window.__adDate('')]);
+    check('admin date: Sheets long date shown as date + time only', ds[0] === '2026-12-03 14:00' && ds[1] === '2026-11-23 10:00' && ds[2] === '–', ds.join(' | '));
+    const cells = await page.$$eval('#adTbl tr td:nth-child(2)', t => t.map(x => x.innerText)); check('admin date cells have no GMT text', cells.every(c => !/GMT|Standard Time/.test(c)), cells[0]);
+    await page.locator('#adTbl').scrollIntoViewIfNeeded(); await page.screenshot({ path: OUT + '/30_admin_records_mobile.png' }); }
   await page.selectOption('#adUser', 'rahim'); await page.waitForTimeout(500);
   check('filter by user', await page.locator('#adTbl tr').count() === 2);
   await page.selectOption('#adUser', ''); await page.fill('#adQ', 'plaza'); await page.dispatchEvent('#adQ', 'change'); await page.waitForTimeout(500);

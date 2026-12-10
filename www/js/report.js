@@ -359,6 +359,60 @@
     return pages.map(function (pg) { return pg.c; });
   }
 
+  /* v2.5.0: Before / After with several runs per side (out = BeforeAfter.compute). One page per direction + a spectrum page. */
+  function renderBA2(out, L, extra) {
+    extra = extra || {};
+    var ascii = function (s) { return String(s || '').replace(/[^\x20-\x7E→±]/g, '').trim(); }, pages = [], meta = extra.meta || {};
+    var COL = { better: '#2b8a3e', worse: '#c4302b', same: '#55677a', noise: '#55677a', changed: '#55677a', 'n/a': '#55677a' };
+    var WORD = { better: 'better', worse: 'worse', same: 'no change', noise: 'noise', changed: 'changed', 'n/a': '' };
+    var groups = out.groups.filter(function (g) { return g.rows.length; });
+    groups.forEach(function (g, gi) {
+      var p = mkPage(), x = p.x, y;
+      x.fillStyle = '#0b3d6e'; x.fillRect(0, 0, PW, 160);
+      txt(x, 'Before / After Comparison — ' + (g.dir === 'up' ? 'UP' : 'DOWN'), MARGIN, 80, { size: 50, bold: true, color: '#fff' });
+      txt(x, 'Lift Ride Test · same method (ISO 18738) for every run · mean of the runs on each side', MARGIN, 122, { size: 22, color: '#cfe0f3' });
+      y = 220;
+      var dates = function (l) { return l.slice().sort(function (a, b) { return String(a.meta.date).localeCompare(String(b.meta.date)); }).map(function (it) { return String(it.meta.date || '').slice(5, 16); }).join(', '); };
+      var info = [['Building', ascii(meta.building) || '-', 'Lift ID', ascii(meta.lift) || '-'],
+        ['Before', g.before.length + ' run(s): ' + dates(g.before), 'After', g.after.length + ' run(s): ' + dates(g.after)],
+        ['Measured by', ascii(meta.operator) || '-', 'Organisation', ascii(meta.org) || '-']];
+      info.forEach(function (r, i) {
+        if (i % 2 === 0) { x.fillStyle = '#f5f8fb'; x.fillRect(MARGIN, y - 28, CW, 40); }
+        txt(x, r[0], MARGIN + 8, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[1], 390, 20, true), MARGIN + 150, y, { size: 20, bold: true });
+        txt(x, r[2], MARGIN + 560, y, { size: 20, color: '#55677a' }); txt(x, fit(x, r[3], 400, 20, true), MARGIN + 700, y, { size: 20, bold: true });
+        y += 40;
+      });
+      y = wrap(x, 'Work done: ' + (ascii(extra.work) || '-'), MARGIN + 8, y + 4, CW - 16, 28, { size: 21 }) + 6;
+      var t = g.tally; txt(x, t.better + ' better   ·   ' + t.worse + ' worse   ·   ' + t.same + ' no real change', MARGIN + 8, y + 10, { size: 26, bold: true, color: t.worse > t.better ? '#c4302b' : t.better ? '#2b8a3e' : '#55677a' });
+      y += 44;
+      out.warnings.concat(g.warnings).forEach(function (w) { y = wrap(x, '⚠ ' + ascii(w), MARGIN, y + 6, CW, 27, { size: 19, color: '#a65f00' }); });
+      y += 14; y = heading(x, 'Result (mean ± run-to-run SD)', y) + 14;
+      var mean = function (s, d) { return s.mean === null ? '-' : s.mean.toFixed(d) + (s.n > 1 ? ' ± ' + s.sd.toFixed(d) : ''); };
+      var rows = g.rows.map(function (r) { return [r.label + ' (' + r.unit + ')', mean(r.before, r.dp), mean(r.after, r.dp), { t: (r.pct === null ? '-' : (Math.abs(r.pct) < 0.5 ? '0' : (r.pct > 0 ? '+' : '') + r.pct.toFixed(0)) + ' % ') + WORD[r.verdict], color: COL[r.verdict], bold: true }]; });
+      y = drawTable(x, y, ['Quantity', 'Before', 'After', 'Change'], [{ w: 430 }, { w: 200, align: 'right' }, { w: 200, align: 'right' }, { w: 270, align: 'right' }], rows, { rowH: 40, size: 19 });
+      if (g.peaks.length) {
+        y = heading(x, 'Frequency peaks (steady speed)', y + 6) + 14;
+        y = drawTable(x, y, ['Frequency', 'Axis', 'Before (mg)', 'After (mg)', 'Peak'], [{ w: 220 }, { w: 120 }, { w: 250, align: 'right' }, { w: 250, align: 'right' }, { w: 260, align: 'right' }],
+          g.peaks.map(function (pk) { return [pk.f.toFixed(1) + ' Hz', pk.axis, pk.before.toFixed(1), pk.after.toFixed(1), { t: pk.kind === 'new' ? 'NEW' : pk.kind === 'same' ? 'unchanged' : pk.kind, color: pk.kind === 'gone' || pk.kind === 'lower' ? '#2b8a3e' : pk.kind === 'new' || pk.kind === 'higher' ? '#c4302b' : '#55677a', bold: true }]; }), { rowH: 38, size: 19 });
+      }
+      wrap(x, 'Change is called real only when it is larger than 5 % and larger than twice the standard error of the run-to-run scatter. Values below the phone sensor noise floor are marked "noise". Speed, acceleration and ride time are shown as "changed" without a better/worse judgement.', MARGIN, Math.min(y + 10, PH - 170), CW, 25, { size: 17, color: '#55677a' });
+      pages.push(p);
+      if (g.spec && g.spec.before.z && g.spec.after.z) {
+        var p2 = mkPage(), y2 = 90; y2 = heading(p2.x, (g.dir === 'up' ? 'UP' : 'DOWN') + ' — spectrum at steady speed, Before vs After (mean of the runs)', y2) + 16;
+        var hh = Math.floor((PH - 300) / 3) - 14;
+        [['z', 'Vertical Z (mg)'], ['x', 'Horizontal X, front-back (mg)'], ['y', 'Horizontal Y, side-side (mg)']].forEach(function (q) {
+          var b = g.spec.before[q[0]], a = g.spec.after[q[0]]; if (!b || !a) return;
+          y2 = chartInto(p2, { cfg: { title: q[1], xlabel: 'Hz', ylabel: 'mg', ymin: 0, xmin: 0, xmax: 60, legendRow: true,
+            series: [{ x: b.f, y: b.y, label: 'Before', color: '#8a96a3', width: 1.6 }, { x: a.f, y: a.y, label: 'After', color: '#0b63c4', width: 1.6 }] } }, y2, hh);
+        });
+        pages.push(p2);
+      }
+    });
+    if (!pages.length) { var pe = mkPage(); txt(pe.x, 'Nothing to compare: each direction needs runs on both sides.', MARGIN, 200, { size: 26 }); pages.push(pe); }
+    pages.forEach(function (pg, i) { footer(pg, i + 1, pages.length); });
+    return pages.map(function (pg) { return pg.c; });
+  }
+
   /* ---------------- v2.3.0: one report for all lifts of a building (from the saved summaries; no re-analysis) ---------------- */
   /* items = [{meta, summary, created}] of one building. */
   function renderBuilding(building, items, extra) {
@@ -486,5 +540,5 @@
     return [p.c];
   }
 
-  root.Report = { deepConfigs: deepConfigs, renderDeep: renderDeep, chartConfigs: chartConfigs, render: render, renderBeforeAfter: renderBeforeAfter, renderBuilding: renderBuilding, TXT: T };
+  root.Report = { deepConfigs: deepConfigs, renderDeep: renderDeep, chartConfigs: chartConfigs, render: render, renderBeforeAfter: renderBeforeAfter, renderBA2: renderBA2, renderBuilding: renderBuilding, TXT: T };
 })(typeof self !== 'undefined' ? self : this);

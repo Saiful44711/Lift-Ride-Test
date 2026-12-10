@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.4.3';
+  var APP_VERSION = '2.5.0';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -472,6 +472,7 @@
   $('btnLimitsGo').addEventListener('click', function () { showTab('limits'); });
   $('srcLiftLink').addEventListener('click', function (e) { e.preventDefault(); showTab('measure'); $('liftData').open = true; setTimeout(function () { $('liftData').scrollIntoView({ block: 'start' }); }, 50); });
   function drawAllCharts() {
+    if (window.BAUI) try { BAUI.redraw(); } catch (e) { /* ignore */ }
     if (chartUI) chartUI.redraw();
     if (cmpLast) drawCompare(cmpLast);
     if (current && current.door) drawDoorCharts();
@@ -651,7 +652,7 @@
     });
   }
   var cmpSel = [], cmpLast = null;
-  function updCmpBtn() { var b = $('btnCompare'); b.textContent = 'Compare selected (' + cmpSel.length + ')'; b.disabled = cmpSel.length < 2; $('btnBA').disabled = cmpSel.length !== 2; }
+  function updCmpBtn() { var b = $('btnCompare'); b.textContent = 'Compare selected (' + cmpSel.length + ')'; b.disabled = cmpSel.length < 2; $('btnBA').disabled = cmpSel.length < 2; $('btnBA').textContent = 'Before / After (' + cmpSel.length + ')'; }
   $('btnCompare').addEventListener('click', function () {
     $('cmpCard').hidden = false; $('cmpFind').textContent = 'Analysing…';
     Promise.all(cmpSel.map(function (id) { return Store.get(id); })).then(function (recs) {
@@ -960,14 +961,24 @@
       renderAdminTable(o.total);
     }).catch(adErr);
   }
+  // v2.4.4: Google Sheets sends dates like "Thu Dec 03 2026 14:00:00 GMT+0600 (Bangladesh Standard Time)"; show only date and time
+  function adDate(v) {
+    if (v === '' || v == null) return '–';
+    var d = new Date(v);
+    if (isNaN(d)) { d = new Date(String(v).replace(/\s*GMT.*$/, '')); }
+    return isNaN(d) ? String(v).replace(/\s*GMT.*$/, '') : fmtDate(d);
+  }
+  window.__adDate = adDate;
   function renderAdminTable(total) {
-    var tb = $('adTbl'); tb.textContent = '';
+    var tb = $('adTbl'); tb.textContent = ''; tb.className = 'ad-cards';
     var hr = el('tr'); ['', 'Date', 'User', 'Building', 'Lift', 'Dir', 'H (m)', 'v (m/s)', 'a (m/s²)', 'Jerk', 'A95 z (mg)', 'Limits'].forEach(function (h, i) { var th = el('th', i >= 6 && i <= 10 ? 'num' : '', h); hr.appendChild(th); }); tb.appendChild(hr);
     adRows.forEach(function (r) {
-      var tr = el('tr'), ac = el('td', 'row-actions'); tr.appendChild(ac); tr.appendChild(td(r.date)); tr.appendChild(td(r.user)); tr.appendChild(td(r.building)); tr.appendChild(td(r.lift)); tr.appendChild(td(r.dir === 'up' ? '↑ UP' : '↓ DOWN'));
+      var tr = el('tr'), ac = el('td', 'row-actions'), LB = ['', 'Date', 'User', 'Building', 'Lift', 'Dir', 'H (m)', 'v (m/s)', 'a (m/s²)', 'Jerk', 'A95 z (mg)', 'Limits'];
+      tr.appendChild(ac); tr.appendChild(td(adDate(r.date))); tr.appendChild(td(r.user)); tr.appendChild(td(r.building)); tr.appendChild(td(r.lift)); tr.appendChild(td(r.dir === 'up' ? '↑ UP' : '↓ DOWN'));
       [r.height, r.vPeak, r.aMax, r.jMax].forEach(function (v, i) { tr.appendChild(td(v === '' ? '–' : Number(v).toFixed(i === 0 ? 1 : 2), 'num')); });
       tr.appendChild(td(r.a95z === '' ? '–' : Number(r.a95z).toFixed(1), 'num'));
-      var okc = el('td'); okc.appendChild(chip(r.allOk === 'yes' ? '✓' : '✗', r.allOk === 'yes' ? 'ok' : 'bad')); if (r.demo === 'yes') okc.appendChild(chip('DEMO', 'warn')); tr.appendChild(okc);
+      var okc = el('td');
+      setTimeout(function () { Array.prototype.forEach.call(tr.children, function (c, k) { if (LB[k]) c.setAttribute('data-l', LB[k]); }); }, 0); okc.appendChild(chip(r.allOk === 'yes' ? '✓' : '✗', r.allOk === 'yes' ? 'ok' : 'bad')); if (r.demo === 'yes') okc.appendChild(chip('DEMO', 'warn')); tr.appendChild(okc);
       var open = el('button', 'btn small-btn primary', 'Open'), del = el('button', 'btn small-btn danger-o', 'Delete');
       open.addEventListener('click', function () { openCloud(r); });
       del.addEventListener('click', function () {
