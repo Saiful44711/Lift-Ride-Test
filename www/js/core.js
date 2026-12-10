@@ -465,10 +465,42 @@
     var vEnd = vA[e];
     for (i = s; i <= e; i++) vA[i] -= vEnd * (i - s) / (e - s);
     for (i = e + 1; i < n; i++) vA[i] = 0;
+    // v2.4.3: piecewise integration. A phone accelerometer's zero point wanders by a few mg over tens of seconds
+    // (seen on a Realme 8: +-0.03 m/s2 during a 37 s steady run). One constant bias over the whole ride turns that
+    // wander into a false speed hump (+20..30 % on UP runs). Integrate only the short acceleration and deceleration
+    // phases, each against the still level next to it, and take the steady-speed part as a straight line between
+    // the two speeds (ISO 18738: the speed is constant there). Falls back to the old method when the ride has no
+    // clear steady part or the two phase speeds disagree.
+    var piece = null;
+    (function () {
+      var thrP = Math.max(0.06, 3 * std(lp2, c0, c1)), w = fs, tA = -1, tD = -1, k, ok;
+      for (k = first; k + w < last; k++) { ok = true; for (var q = k; q < k + w; q++) if (Math.abs(lp2[q]) >= thrP) { ok = false; k = q; break; } if (ok) { tA = k; break; } }
+      for (k = last; k - w > first; k--) { ok = true; for (var q2 = k; q2 > k - w; q2--) if (Math.abs(lp2[q2]) >= thrP) { ok = false; k = q2; break; } if (ok) { tD = k; break; } }
+      if (tA < 0 || tD < 0 || (tD - tA) < 3 * fs) return;
+      var pre0 = Math.max(c1, first - 2 * fs), pre1 = first - Math.floor(0.2 * fs), post0 = last + Math.floor(0.2 * fs), post1 = Math.min(n, last + 2 * fs);
+      if (pre1 - pre0 < Math.floor(0.4 * fs) || post1 - post0 < Math.floor(0.4 * fs)) return;
+      var b0 = mean(z10, pre0, pre1), b1 = mean(z10, post0, post1), vp = new Float64Array(n), jj;
+      for (jj = s + 1; jj <= tA; jj++) vp[jj] = vp[jj - 1] + 0.5 * (z10[jj] + z10[jj - 1] - 2 * b0) * dt;
+      vp[e] = 0; for (jj = e - 1; jj >= tD; jj--) vp[jj] = vp[jj + 1] - 0.5 * (z10[jj] + z10[jj + 1] - 2 * b1) * dt;
+      var vAcc = vp[tA], vDec = vp[tD], big = Math.max(Math.abs(vAcc), Math.abs(vDec));
+      if (big < 0.1 || vAcc * vDec <= 0 || Math.abs(vAcc - vDec) > 0.25 * big) return;
+      // steady part = mean of the two phase speeds (the zero-point wander usually pushes them in opposite directions);
+      // each phase is scaled to meet it so the curve stays continuous. Acceleration and jerk come from z10, not from v.
+      var vMid = 0.5 * (vAcc + vDec);
+      for (jj = s; jj <= tA; jj++) vp[jj] *= vMid / vAcc;
+      for (jj = tD; jj <= e; jj++) vp[jj] *= vMid / vDec;
+      for (jj = tA; jj <= tD; jj++) vp[jj] = vMid;
+      piece = { v: vp, vAcc: vAcc, vDec: vDec, tA: tA, tD: tD, b0: b0, b1: b1, vOld: vA };
+    })();
+    if (piece) {
+      if (Math.abs(Math.abs(piece.vAcc) - Math.abs(piece.vDec)) > 0.08 * Math.max(Math.abs(piece.vAcc), Math.abs(piece.vDec)))
+        warnings.push('Speed at the end of acceleration (' + Math.abs(piece.vAcc).toFixed(2) + ' m/s) and at the start of deceleration (' + Math.abs(piece.vDec).toFixed(2) + ' m/s) differ by more than 8 %. Speed and height are approximate; enter the known travel height for a better value.');
+      vA = piece.v;
+    }
     var hA = cumtrapz(vA, dt, s, e);
     var dhAccel = hA[e] - hA[s];
     var hUncertAccel = 0.5 * vDrift * tMotion * 0.5; // indicative: half of the drift-ramp area
-    if (vDrift > 0.15) warnings.push('Large sensor offset drift during the ride (about ' + vDrift.toFixed(2) + ' m/s). Height from the accelerometer alone may be off by ~' + hUncertAccel.toFixed(1) + ' m; enter the known travel height to correct it.');
+    if (vDrift > 0.15 && !piece) warnings.push('Large sensor offset drift during the ride (about ' + vDrift.toFixed(2) + ' m/s). Height from the accelerometer alone may be off by ~' + hUncertAccel.toFixed(1) + ' m; enter the known travel height to correct it.');
 
     /* --- optional barometer fusion --- */
     var hb = null, dhBaro = null, baroNoise = null;
@@ -715,7 +747,7 @@
         awZ: awZ, awX: awX, awY: awY, awMax: awMax, comfort: comfort.text, comfortLevel: comfort.level,
         constStart: cs0 / fs, constEnd: cs1 / fs, constFound: constFound,
         tB0: b0 / fs, tB1: b1 / fs, tB2: b2 / fs, tB3: b3 / fs, boundaryFallback: bFallback,
-        scale: scale, bias: bias, gravity: gm, vDrift: vDrift, hUncertAccel: hUncertAccel,
+        scale: scale, bias: bias, speedMethod: piece ? 'piecewise' : 'whole-ride', vAccPhase: piece ? Math.abs(piece.vAcc) : null, vDecPhase: piece ? Math.abs(piece.vDec) : null, gravity: gm, vDrift: vDrift, hUncertAccel: hUncertAccel,
         dhAccel: Math.abs(dhAccel), dhBaro: dhBaro === null ? null : Math.abs(dhBaro), baroNoise: baroNoise,
         calibNoise: calibStd, vibHi: vibHi, lpHz: lpHz
       },

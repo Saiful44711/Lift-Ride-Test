@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.4.2';
+  var APP_VERSION = '2.4.3';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -694,6 +694,8 @@
       setBusy(true); showTab('results');
       return runAnalysis(r.raw, r.meta, cid).then(function (o) {
         current = { id: r.id, meta: r.meta, raw: r.raw, res: o.res, src: o.src, cid: cid }; anaSeq++; setBusy(false); renderResults();
+        // v2.4.3: a newer analysis (e.g. the piecewise speed method) can change the numbers of an old record; keep the History list in step
+        try { var ns = summarize(o.res); if (JSON.stringify(ns) !== JSON.stringify(r.summary || {})) Store.updateMeta(r.id, r.meta, ns).then(function () { renderHistory(); }); } catch (e2) { /* ignore */ }
       }).catch(function (e) { setBusy(false); $('exportMsg').textContent = '⚠ ' + e.message; });
     });
   }
