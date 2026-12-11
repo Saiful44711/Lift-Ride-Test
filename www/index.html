@@ -468,6 +468,7 @@
         <p class="muted small">Put the phone flat and still, then run a 10-second check. It tests sampling rate, gravity (0 Hz accuracy), noise, resolution and the vibration noise floor, as in ISO 18738 4.6.3. The date is saved as the “last check” in the report.</p>
         <div class="row gap wrap"><button id="btnCheck" class="btn">Run 10 s sensor check</button><span id="checkState" class="chip" hidden></span></div>
         <ul class="hint-list"><li><b>Run 10 s sensor check</b> — phone flat and still on a table; checks sample rate, gravity, noise and resolution.</li></ul>
+        <p class="muted small" id="checkHow">How to read: green ✓ = within the limit, yellow ⚠ = outside it. Each row shows the limit, what the value means and, if it failed, what to do.</p>
         <div class="table-wrap"><table id="checkTbl"></table></div>
         <p class="muted small" id="checkMsg" role="status" aria-live="polite"></p>
       </div>

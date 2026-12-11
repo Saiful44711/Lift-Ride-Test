@@ -477,7 +477,7 @@
       for (k = first; k + w < last; k++) { ok = true; for (var q = k; q < k + w; q++) if (Math.abs(lp2[q]) >= thrP) { ok = false; k = q; break; } if (ok) { tA = k; break; } }
       for (k = last; k - w > first; k--) { ok = true; for (var q2 = k; q2 > k - w; q2--) if (Math.abs(lp2[q2]) >= thrP) { ok = false; k = q2; break; } if (ok) { tD = k; break; } }
       if (tA < 0 || tD < 0 || (tD - tA) < 3 * fs) return;
-      var pre0 = Math.max(c1, first - 2 * fs), pre1 = first - Math.floor(0.2 * fs), post0 = last + Math.floor(0.2 * fs), post1 = Math.min(n, last + 2 * fs);
+      var pre0 = Math.max(c1, first - 3 * fs), pre1 = first - Math.floor(0.6 * fs), post0 = last + Math.floor(0.6 * fs), post1 = Math.min(n, last + 3 * fs);   // v2.5.1: skip the car's settle / rope bounce right after the stop
       if (pre1 - pre0 < Math.floor(0.4 * fs) || post1 - post0 < Math.floor(0.4 * fs)) return;
       var b0 = mean(z10, pre0, pre1), b1 = mean(z10, post0, post1), vp = new Float64Array(n), jj;
       for (jj = s + 1; jj <= tA; jj++) vp[jj] = vp[jj - 1] + 0.5 * (z10[jj] + z10[jj - 1] - 2 * b0) * dt;

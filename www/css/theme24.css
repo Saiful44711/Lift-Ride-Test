@@ -182,3 +182,26 @@ main { scroll-behavior: smooth; padding: 14px 12px 20px; }
   .ba-table td[data-l]::before { content: attr(data-l); display: block; font-size: .6rem; letter-spacing: .05em; text-transform: uppercase; opacity: .6; }
   .ba-table td.ba-v-better, .ba-table td.ba-v-worse { opacity: 1; }
 }
+
+/* v2.5.1: compact History cards — title, one line of numbers, actions row */
+.hist li { flex-wrap: wrap; row-gap: 6px; }
+.hist .info b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+.hist .hist-line { display: block; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.hist-act { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.hist-act .btn { padding: 6px 12px; min-height: 0; font-size: .82rem; }
+@media (max-width: 700px) {
+  .hist li { padding: 9px 10px; }
+  .hist .info { flex: 1 1 calc(100% - 40px); }
+  .hist-act { flex-basis: 100%; justify-content: flex-end; }
+}
+/* sensor check notes */
+.check-note span { display: block; }
+.check-lim { font-weight: 700; opacity: .85; }
+.check-fix { color: var(--warn, #b26a00); font-weight: 600; }
+@media (max-width: 600px) {
+  #checkTbl, #checkTbl tbody { display: block; }
+  #checkTbl tr:first-child { display: none; }
+  #checkTbl tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #checkTbl td { display: block; padding: 2px 0; border: 0; }
+  #checkTbl td:first-child { font-weight: 700; }
+}

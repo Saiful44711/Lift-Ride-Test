@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.5.0';
+  var APP_VERSION = '2.5.1';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -640,14 +640,15 @@
         var title = el('b', '', [it.meta.building, it.meta.lift || 'Lift'].filter(Boolean).join(' · ') + ' — ' + it.meta.date); info.appendChild(title);
         if (s.kind === 'static') info.appendChild(el('span', 'muted small', '📈 Still · ' + (s.dur || 0).toFixed(0) + ' s · rms Z ' + (s.rmsZ || 0).toFixed(2) + ' mg' + (s.peakF ? ' · peak ' + s.peakF.toFixed(1) + ' Hz' : '')));
         else if (s.kind === 'door') info.appendChild(el('span', 'muted small', '🚪 Door ' + (s.action || '') + ' · ' + s.count + ' movement(s) · cycle ' + (s.cycle || 0).toFixed(1) + ' s' + (s.maxDb !== null && s.maxDb !== undefined ? ' · ' + s.maxDb.toFixed(0) + ' dB(A)' : '') + (it.meta.demo ? ' · DEMO' : '')));
-        else info.appendChild(el('span', 'muted small', (s.dir === 'up' ? '↑ ' : '↓ ') + 'H ' + (s.height || 0).toFixed(1) + ' m · v ' + (s.vPeak || 0).toFixed(2) + ' m/s · a ' + (s.aMax || 0).toFixed(2) + ' · jerk ' + (s.jMax || 0).toFixed(1) + (it.meta.demo ? ' · DEMO' : '')));
+        else info.appendChild(el('span', 'muted small hist-line', (s.dir === 'up' ? '↑ ' : '↓ ') + (s.height || 0).toFixed(1) + ' m · ' + (s.vPeak || 0).toFixed(2) + ' m/s · a ' + (s.aMax || 0).toFixed(2) + ' · j ' + (s.jMax || 0).toFixed(1) + (it.meta.demo ? ' · DEMO' : '')));
         info.addEventListener('click', function () { openRecord(it.id); });
         var st = chip(s.allOk ? '✓' : '✗', s.allOk ? 'ok' : 'bad'); st.title = s.allOk ? 'All within limits' : 'Some limits exceeded';
         var del = el('button', 'btn small-btn danger-o', 'Delete'); del.setAttribute('aria-label', 'Delete record');
         del.addEventListener('click', function () { Analyzer.forget('r' + it.id); Store.remove(it.id).then(renderHistory); });
-        li.appendChild(info); li.appendChild(st);
-        var sc = syncChip(it); if (sc) li.appendChild(sc);
-        li.appendChild(del); ul.appendChild(li);
+        // v2.5.1: actions in their own row so the title and the numbers get the full card width on a phone
+        var act = el('div', 'hist-act'); act.appendChild(st);
+        var sc = syncChip(it); if (sc) act.appendChild(sc);
+        act.appendChild(del); li.appendChild(info); li.appendChild(act); ul.appendChild(li);
       });
     });
   }
@@ -772,13 +773,29 @@
   [['sOperator', 'operator'], ['sOrg', 'org'], ['sInstr', 'instr']].forEach(function (p) { $(p[0]).addEventListener('change', function () { S[p[1]] = this.value.trim(); save(); }); });
 
   /* ---------------- sensor check (ISO 18738 4.6.3 style) ---------------- */
+  // v2.5.1: what each sensor-check value means, its limit, and what to do when it fails (limits match Core.staticCheck)
+  var CHECK_INFO = {
+    rate: { limit: '≥ 95 Hz (≥ 180 Hz best)', good: 'Enough samples for ride vibration.', bad: 'Too few samples: motor and guide vibration above ~40 Hz is missed.', fix: 'Turn off battery saver, close other apps and run the check again.' },
+    grav: { limit: '9.66 – 9.95 m/s² (± 1.5 %)', good: 'Sensor reads gravity correctly. A small offset is removed in every measurement.', bad: 'Sensor reads gravity wrongly: speed, height and acceleration may be off.', fix: 'Put the phone flat on a hard table and repeat. If it stays out, use another phone.' },
+    res: { limit: '≤ 10 mm/s² (ISO 18738: 5–10)', good: 'Fine steps: small vibration and jerk are captured.', bad: 'Coarse steps: small vibration and jerk come out in jumps.', fix: 'Use another phone for vibration work; speed and height are still usable.' },
+    noise: { limit: '≤ 30 mm/s² on each axis', good: 'Quiet sensor.', bad: 'The phone shook during the check or the sensor is noisy.', fix: 'Hard, still surface; nobody walking near; fan off; do not touch the phone for 10 s.' },
+    nf: { limit: '≤ 8 mg', good: 'Vibration above 2 × this value is reliable.', bad: 'High noise floor: vibration below 2 × this value is not reliable.', fix: 'Repeat on a hard table. If it stays high, treat low vibration values as indication only.' }
+  };
   function renderCheck(c) {
     var tb = $('checkTbl'); tb.textContent = '';
     var st = $('checkState');
     if (!c) { st.hidden = true; return; }
     st.hidden = false; st.textContent = (c.ok ? '✓ Passed' : '⚠ Warnings') + ' · ' + c.date; st.className = 'chip ' + (c.ok ? 'ok' : 'warn');
     var hr = el('tr'); ['Check', 'Result', 'Note'].forEach(function (h) { hr.appendChild(el('th', '', h)); }); tb.appendChild(hr);
-    c.checks.forEach(function (k) { var tr = el('tr'); tr.appendChild(td(k.label)); var cell = el('td'); cell.appendChild(chip((k.ok ? '✓ ' : '⚠ ') + k.value, k.ok ? 'ok' : 'warn')); tr.appendChild(cell); tr.appendChild(td(k.note, 'muted')); tb.appendChild(tr); });
+    c.checks.forEach(function (k) {
+      var lim = CHECK_INFO[k.key] || {}, tr = el('tr'); tr.appendChild(td(k.label));
+      var cell = el('td'); cell.appendChild(chip((k.ok ? '✓ ' : '⚠ ') + k.value, k.ok ? 'ok' : 'warn')); tr.appendChild(cell);
+      var nt = el('td', 'muted check-note');
+      if (lim.limit) nt.appendChild(el('span', 'check-lim', 'Limit: ' + lim.limit));
+      nt.appendChild(el('span', '', k.ok ? (lim.good || k.note) : (lim.bad || k.note)));
+      if (!k.ok && lim.fix) nt.appendChild(el('span', 'check-fix', '→ ' + lim.fix));
+      tr.appendChild(nt); tb.appendChild(tr);
+    });
   }
   $('btnCheck').addEventListener('click', function () {
     if (rec || checking) return;
