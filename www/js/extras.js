@@ -109,20 +109,32 @@
       ul.appendChild(li);
     });
   }
-  $('btnBA').addEventListener('click', function () {
-    var ids = A.getCmpSel(); if (ids.length < 2) return;
-    var msg = $('baMsg'); $('baPanel').hidden = false; $('baOut').textContent = ''; baOut = null; $('baPdf').disabled = $('baCsv').disabled = true;
-    msg.textContent = 'Analysing the selected runs…'; $('baRuns').textContent = '';
-    Promise.all(ids.map(function (id) { return Store.get(id); })).then(function (recs) {
-      recs = recs.filter(function (r) { return r && r.meta.kind !== 'door' && r.meta.kind !== 'static'; });
-      if (recs.length < 2) throw new Error('Select at least two ride runs (door tests and still measurements cannot be used).');
-      return Promise.all(recs.map(function (r) { return Analyzer.analyze(r.raw, A.analysisOpts(r.meta), { cid: 'r' + r.id }).then(function (o) { return { meta: r.meta, res: o.res, created: r.created, id: r.id }; }); }));
-    }).then(function (items) {
+  // v2.5.3: one panel for both lists. History (this phone) and Admin (team records in the cloud) only differ in where
+  // the runs come from; the panel is moved next to the list that opened it.
+  var baHome = { parent: $('baPanel').parentNode, next: $('baPanel').nextSibling };
+  function baStart(loadItems, host) {
+    var msg = $('baMsg'), panel = $('baPanel');
+    if (host) host.appendChild(panel); else baHome.parent.insertBefore(panel, baHome.next);
+    panel.hidden = false; $('baOut').textContent = ''; baOut = null; $('baPdf').disabled = $('baCsv').disabled = true;
+    msg.textContent = 'Loading and analysing the selected runs…'; $('baRuns').textContent = '';
+    return loadItems().then(function (items) {
+      items = items.filter(function (it) { return it && it.res && it.meta.kind !== 'door' && it.meta.kind !== 'static'; });
+      if (items.length < 2) throw new Error('Select at least two ride runs (door tests and still measurements cannot be used).');
       baItems = items; BeforeAfter.autoSplit(items).forEach(function (s, i) { items[i].side = s; });
       baRenderRuns(); msg.textContent = 'Check the Before / After split, then tap “Show the difference”.';
-      $('baPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }).catch(function (e) { msg.textContent = '⚠ ' + (e && e.message || e); });
+  }
+  $('btnBA').addEventListener('click', function () {
+    var ids = A.getCmpSel(); if (ids.length < 2) return;
+    baStart(function () {
+      return Promise.all(ids.map(function (id) { return Store.get(id); })).then(function (recs) {
+        recs = recs.filter(function (r) { return r && r.meta.kind !== 'door' && r.meta.kind !== 'static'; });
+        return Promise.all(recs.map(function (r) { return Analyzer.analyze(r.raw, A.analysisOpts(r.meta), { cid: 'r' + r.id }).then(function (o) { return { meta: r.meta, res: o.res, created: r.created, id: r.id }; }); }));
+      });
+    }, null);
   });
+  window.BAStart = baStart;
   $('baClose').addEventListener('click', function () { $('baPanel').hidden = true; baItems = baOut = null; });
   function baCell(r) {
     var td = document.createElement('td'); td.className = 'num ba-v-' + r.verdict; td.setAttribute('data-l', 'Change');

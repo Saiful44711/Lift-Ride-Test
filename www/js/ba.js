@@ -109,7 +109,8 @@
     var warnings = [], groups = [];
     var rides = items.filter(function (it) { return it.res && it.res.m && (!it.meta || it.meta.kind !== 'door' && it.meta.kind !== 'static'); });
     if (rides.length < items.length) warnings.push('Door tests and still measurements are left out; only ride runs are compared.');
-    var lifts = {}; rides.forEach(function (it) { lifts[(it.meta.building || '') + '|' + (it.meta.lift || '')] = 1; });
+    // v2.5.3: the lift ID decides; building names like "Varendra L7 before" / "... After" may differ for the same lift
+    var lifts = {}; rides.forEach(function (it) { var id = String(it.meta.lift || '').trim().toLowerCase(); lifts[id || ('b:' + (it.meta.building || ''))] = 1; });
     if (Object.keys(lifts).length > 1) warnings.push('The runs come from more than one lift (building / lift ID). The comparison is only fair for one lift.');
     ['up', 'down'].forEach(function (dir) {
       var g = rides.filter(function (it) { return it.res.m.direction === dir; });

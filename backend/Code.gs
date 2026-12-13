@@ -30,7 +30,7 @@
   }
 
   var L = {
-    VERSION: '2.2.0', COLS: COLS, USER_COLS: USER_COLS, MAX_SAMPLES: MAX_SAMPLES,
+    VERSION: '2.5.3', COLS: COLS, USER_COLS: USER_COLS, MAX_SAMPLES: MAX_SAMPLES,
 
     cleanUser: function (u) { return String(u || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 32); },
     validPassword: function (p) { return typeof p === 'string' && p.length >= 6 && p.length <= 64; },
@@ -166,7 +166,9 @@
             var rows = S.rows(), dup = rows.filter(function (r) { return r.clientId === rec.clientId && r.user === me.username; })[0];
             if (dup) return { ok: true, id: dup.id, duplicate: true };
             var id = S.uuid(), m = rec.meta, s = rec.summary;
-            var fileId = S.writeFile(id, JSON.stringify({ raw: L.packRaw(rec.raw) }));
+            // v2.5.3: the Drive file carries its own project / lift / date details, so it can be opened on a PC without the sheet
+            var fileId = S.writeFile(id, JSON.stringify({ format: 'LiftRideTest-record', version: 1, id: id, user: me.username, uploadedAt: now, meta: m, summary: s, raw: L.packRaw(rec.raw) }),
+              { building: str(m.building, 80), lift: str(m.lift, 80), date: str(m.date, 20), dir: s.dir === 'up' ? 'up' : 'down', user: me.username });
             S.addRow({ id: id, clientId: rec.clientId, uploadedAt: now, user: me.username, date: str(m.date, 20), building: str(m.building, 80), lift: str(m.lift, 80),
               from: str(m.from, 10), to: str(m.to, 10), dir: s.dir === 'up' ? 'up' : 'down', height: isNum(s.height) ? r4(s.height) : '', vPeak: isNum(s.vPeak) ? r4(s.vPeak) : '', v95: isNum(s.v95) ? r4(s.v95) : '',
               aMax: isNum(s.aMax) ? r4(s.aMax) : '', dMax: isNum(s.dMax) ? r4(s.dMax) : '', jMax: isNum(s.jMax) ? r4(s.jMax) : '', a95z: isNum(s.a95z) ? r4(s.a95z) : '',
@@ -323,6 +325,46 @@ function hex_(bytes) {
   return s;
 }
 
+
+/* ---- v2.5.3: Drive layout  LiftRideTest-Data / <Project (building)> / <Lift ID> / <date time DIR user id>.json.gz ---- */
+function safeName_(s, dflt) {
+  s = String(s === undefined || s === null ? '' : s).replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return s || dflt;
+}
+function subFolder_(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
+function placeFolder_(place) {
+  var root = DriveApp.getFolderById(props_().getProperty('FOLDER_ID'));
+  if (!place) return root;
+  return subFolder_(subFolder_(root, safeName_(place.building, '(no project)')), safeName_(place.lift, '(no lift ID)'));
+}
+function writeRecordFile_(id, text, place) {
+  var p = place || {}, when = String(p.date || '').replace(/[^0-9]/g, ''), stamp = when.length >= 12 ? when.slice(0, 8).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') + '_' + when.slice(8, 12) : 'nodate';
+  var name = place ? safeName_(stamp + ' ' + (p.dir === 'up' ? 'UP' : 'DOWN') + ' ' + (p.user || '') + ' ' + String(id).slice(0, 8), id) : id;
+  var blob = Utilities.gzip(Utilities.newBlob(text, 'application/json', name + '.json'));
+  blob.setName(name + '.json.gz');
+  return placeFolder_(place).createFile(blob).getId();
+}
+
+/* Run ONCE from the editor after updating to v2.5.3: moves the records sent before into Project / Lift ID folders and
+   writes the project, lift and date details into each file. Safe to run again; stops after ~5 minutes - just run it again. */
+function organizeFiles() {
+  var t0 = Date.now(), C = CloudLogic.COLS, sh = sheet_(SHEET_RECORDS, C), n = sh.getLastRow(), moved = 0, skipped = 0, left = 0;
+  if (n < 2) { Logger.log('No records.'); return; }
+  var vals = sh.getRange(2, 1, n - 1, C.length).getValues(), fc = C.indexOf('fileId');
+  for (var i = 0; i < vals.length; i++) {
+    if (Date.now() - t0 > 300000) { left++; continue; }
+    var row = {}; C.forEach(function (k, j) { row[k] = vals[i][j]; });
+    var f; try { f = DriveApp.getFileById(String(row.fileId)); } catch (e) { skipped++; continue; }
+    var place = { building: row.building, lift: row.lift, date: String(row.date), dir: row.dir, user: row.user }, target = placeFolder_(place), par = f.getParents();
+    if (par.hasNext() && par.next().getId() === target.getId()) { skipped++; continue; }
+    var data = JSON.parse(Utilities.ungzip(f.getBlob()).getDataAsString());
+    if (!data.meta) { var meta = {}; try { meta = JSON.parse(row.metaJson || '{}'); } catch (e) { } data = { format: 'LiftRideTest-record', version: 1, id: String(row.id), user: row.user, uploadedAt: row.uploadedAt, meta: meta, summary: { dir: row.dir }, raw: data.raw }; }
+    var nid = writeRecordFile_(String(row.id), JSON.stringify(data), place);
+    sh.getRange(i + 2, fc + 1).setValue(nid); f.setTrashed(true); moved++;
+  }
+  Logger.log('Moved ' + moved + ', already in place / missing ' + skipped + (left ? ', NOT DONE ' + left + ' (time limit) - run organizeFiles again.' : '. All done.'));
+}
+
 function store_() {
   var cache = CacheService.getScriptCache();
   var secret = props_().getProperty('SECRET');
@@ -374,11 +416,7 @@ function store_() {
       for (var i = 0; i < vals.length; i++) if (String(vals[i][0]) === id) { var f = String(vals[i][fc]); sh.deleteRow(i + 2); return f; }
       return null;
     },
-    writeFile: function (id, text) {
-      var blob = Utilities.gzip(Utilities.newBlob(text, 'application/json', id + '.json'));
-      blob.setName(id + '.json.gz');
-      return DriveApp.getFolderById(props_().getProperty('FOLDER_ID')).createFile(blob).getId();
-    },
+    writeFile: function (id, text, place) { return writeRecordFile_(id, text, place); },
     readFile: function (fileId) { return Utilities.ungzip(DriveApp.getFileById(fileId).getBlob()).getDataAsString(); },
     trashFile: function (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* already gone */ } }
   };

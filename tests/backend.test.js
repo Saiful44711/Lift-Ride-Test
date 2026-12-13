@@ -7,7 +7,7 @@ const src = fs.readFileSync(__dirname + '/../backend/Code.gs', 'utf8');
 let fails = 0; function check(n, ok, i) { console.log((ok ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!ok) fails++; }
 
 function makeGoogle() {
-  const props = {}, files = {}, cache = {}, sheets = {}, mails = [];
+  const props = {}, files = {}, folders = {}, cache = {}, sheets = {}, mails = [];
   const signed = b => Array.from(b).map(x => x > 127 ? x - 256 : x);
   const Blob = (bytes, name) => ({ bytes, name, setName(n) { this.name = n; return this; }, getDataAsString() { return Buffer.from(this.bytes).toString('utf8'); }, getBytes() { return this.bytes; } });
   const G = {
@@ -26,11 +26,18 @@ function makeGoogle() {
       gzip: b => Blob(require('zlib').gzipSync(Buffer.from(b.bytes)), b.name + '.gz'),
       ungzip: b => Blob(require('zlib').gunzipSync(Buffer.from(b.bytes)), 'x')
     },
-    DriveApp: {
-      createFolder: n => ({ getId: () => 'folder1' }),
-      getFolderById: id => ({ createFile: blob => { const fid = 'file' + Object.keys(files).length + '_' + crypto.randomBytes(3).toString('hex'); files[fid] = { blob, trashed: false }; return { getId: () => fid }; } }),
-      getFileById: id => { if (!files[id]) throw new Error('No file'); return { getBlob: () => files[id].blob, setTrashed: t => { files[id].trashed = t; } }; }
-    },
+    DriveApp: (() => {   // v2.5.3: folders with names and parents
+      const mkFolder = (name, parent) => { const id = 'folder' + Object.keys(folders).length; const fo = { id, name, parent, getId: () => id, getName: () => name,
+        getFoldersByName: n => { const l = Object.values(folders).filter(x => x.parent === id && x.name === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+        createFolder: n => mkFolder(n, id),
+        createFile: blob => { const fid = 'file' + Object.keys(files).length + '_' + crypto.randomBytes(3).toString('hex'); files[fid] = { blob, trashed: false, parent: id, name: blob.name }; return { getId: () => fid }; } };
+        folders[id] = fo; return fo; };
+      return {
+        createFolder: n => mkFolder(n, null),
+        getFolderById: id => folders[id] || mkFolder('LiftRideTest-Data', null),
+        getFileById: id => { if (!files[id]) throw new Error('No file'); return { getBlob: () => files[id].blob, setTrashed: t => { files[id].trashed = t; }, getParents: () => { let d = false; return { hasNext: () => !d, next: () => { d = true; return folders[files[id].parent]; } }; } }; }
+      };
+    })(),
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; }, getContent() { return this.text; } }) },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ({
@@ -41,14 +48,15 @@ function makeGoogle() {
             data, getLastRow: () => data.length, appendRow: r => { data.push(r.slice()); }, setFrozenRows() { }, deleteRow: i => { data.splice(i - 1, 1); },
             getRange: (r, c, nr, nc) => ({
               getValues: () => data.slice(r - 1, r - 1 + nr).map(row => { const o = []; for (let j = 0; j < nc; j++) o.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]); return o; }),
-              setValues: v => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) data[r - 1 + i][c - 1 + j] = v[i][j]; }
+              setValues: v => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) data[r - 1 + i][c - 1 + j] = v[i][j]; },
+              setValue: v => { data[r - 1][c - 1] = v; }
             })
           });
         }
       })
     }
   };
-  return { G, files, sheets, props, mails };
+  return { G, files, folders, sheets, props, mails };
 }
 
 (function run() {
@@ -163,6 +171,27 @@ function makeGoogle() {
   check('request still saved if the email fails', (() => { const keep = env.G.MailApp.sendEmail; env.G.MailApp.sendEmail = () => { throw new Error('quota'); }; const x = post(Object.assign({}, reqBase, { username: 'wal-3003', email: 'x3@example.com' })); env.G.MailApp.sendEmail = keep; return x.ok && post({ action: 'users', token: A }).users.some(u => u.username === 'wal-3003' && u.status === 'pending'); })());
   check('users list carries section, email and status', (() => { const u = post({ action: 'users', token: A }).users.find(x => x.username === 'wal-1001'); return u && u.section === 'Installation' && u.email === 'sumon@example.com' && u.status === 'active' && u.decidedBy === 'boss'; })());
 
+  // v2.5.3: Drive layout Project / Lift ID, readable name, details inside the file
+  (() => {
+    const up = post({ action: 'upload', token: A, record: rec('dev9-1700000000009', { meta: { date: '2026-12-13 13:23', building: 'Varendra L7: before', lift: '25926', demo: false } }) });
+    const fid = env.sheets.Records.data.find(x => x[0] === up.id)[ctx.CloudLogic.COLS.indexOf('fileId')], fo = env.files[fid], par = env.folders[fo.parent], gpar = env.folders[par.parent];
+    check('record file is in <project>/<lift ID> folders (unsafe characters replaced)', gpar.name === 'Varendra L7- before' && par.name === '25926' && env.folders[gpar.parent].name === 'LiftRideTest-Data', gpar.name + ' / ' + par.name);
+    check('file name has date, direction and user', /^\d{4}-\d{2}-\d{2}_\d{4} (UP|DOWN) \S+ .+\.json\.gz$/.test(fo.name), fo.name);
+    const data = JSON.parse(require('zlib').gunzipSync(Buffer.from(fo.blob.bytes)).toString('utf8'));
+    check('file carries meta, summary and raw (opens on a PC without the sheet)', data.format === 'LiftRideTest-record' && data.meta && data.meta.building && data.raw && data.summary, Object.keys(data).join(','));
+    // an old-style file (raw only, in the root) is moved and completed by organizeFiles()
+    const rows = env.sheets.Records.data, C = ctx.CloudLogic.COLS, fc = C.indexOf('fileId');
+    const rootId = Object.values(env.folders).find(x => x.name === 'LiftRideTest-Data').id;
+    const oldBlob = env.G.Utilities.gzip(env.G.Utilities.newBlob(JSON.stringify({ raw: data.raw }), 'application/json', 'old.json'));
+    const oldId = 'fileOLD'; env.files[oldId] = { blob: oldBlob, trashed: false, parent: rootId, name: 'old.json.gz' };
+    const r = rows.find(x => x[fc] === fid); r[fc] = oldId;
+    ctx.organizeFiles();
+    const nid = r[fc], nf = env.files[nid];
+    check('organizeFiles moves an old file into its folders and trashes the old one', nid !== oldId && env.files[oldId].trashed && env.folders[nf.parent].name !== 'LiftRideTest-Data', env.folders[nf.parent] && env.folders[nf.parent].name);
+    const d2 = JSON.parse(require('zlib').gunzipSync(Buffer.from(nf.blob.bytes)).toString('utf8'));
+    check('organizeFiles writes the details into the moved file', d2.meta && d2.meta.building === data.meta.building && d2.raw);
+    const r0 = r[fc]; ctx.organizeFiles(); check('organizeFiles is safe to run twice', r[fc] === r0);
+  })();
   check('admin removes a record (row gone, file trashed)', (() => { const fid = Object.keys(env.files)[0]; const x = post({ action: 'remove', token: A, id: id1 }); return x.ok && env.files[fid].trashed && post({ action: 'get', token: A, id: id1 }).code === 'NOTFOUND'; })());
   check('remove unknown id', post({ action: 'remove', token: A, id: 'nope' }).code === 'NOTFOUND');
   check('unknown action', post({ action: 'hack', token: A }).code === 'BAD');

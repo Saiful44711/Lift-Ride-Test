@@ -15,7 +15,7 @@
     var full = {};
     host.textContent = '';
     items.forEach(function (it) {
-      var g = it.group || it.id;
+      var g = it.id;   // v2.5.3: each chart zooms on its own (was shared by all charts of a group)
       if (it.group !== 'oct' && !full[g]) full[g] = { xmin: it.cfg.xmin !== undefined ? it.cfg.xmin : 0, xmax: it.cfg.xmax };
       var card = el('div', 'card chart-card'); card.dataset.chart = it.id;
       var bar = el('div', 'chart-bar');
@@ -48,7 +48,7 @@
       wrap.appendChild(cv); wrap.appendChild(sel);
       var ro = el('div', 'readout small'); ro.textContent = zoomable ? 'Tap / click a point to read it. Drag across to zoom · Ctrl + wheel or pinch to zoom · double-click to reset.' : 'Tap / click a point to read it.';
       card.appendChild(bar); card.appendChild(sc); card.appendChild(wrap); card.appendChild(ro); host.appendChild(card);
-      var c = { it: it, g: g, cv: cv, ro: ro, sel: sel, card: card, zoomable: zoomable };
+      var c = { it: it, g: g, cg: it.group || it.id, cv: cv, ro: ro, sel: sel, card: card, zoomable: zoomable };
       card.__c = c; cards.push(c);
       bind(c);
     });
@@ -56,14 +56,14 @@
     function viewOf(g) { return st.view[g] || null; }
     function draw(c) {
       if (!c.cv.clientWidth) return;
-      var cfg = Object.assign({ font: root.innerWidth < 520 ? 11 : 12 }, c.it.cfg, { view: viewOf(c.g), cursor: st.cursor[c.g] !== undefined ? { x: st.cursor[c.g] } : null, yScale: st.yScale[c.it.id] || null });
+      var cfg = Object.assign({ font: root.innerWidth < 520 ? 11 : 12 }, c.it.cfg, { view: viewOf(c.g), cursor: st.cursor[c.cg] !== undefined ? { x: st.cursor[c.cg] } : null, yScale: st.yScale[c.it.id] || null });
       Charts.draw(c.cv, cfg);
     }
-    function redrawGroup(g) { cards.forEach(function (c) { if (c.g === g) { draw(c); if (st.cursor[g] !== undefined) readout(c, st.cursor[g]); } }); }
-    function redraw() { cards.forEach(function (c) { draw(c); if (st.cursor[c.g] !== undefined) readout(c, st.cursor[c.g]); }); }
-    function cur(it) { var g = it.group || it.id; return st.view[g] || full[g]; }
+    function redrawGroup(g) { cards.forEach(function (c) { if (c.g === g) { draw(c); if (st.cursor[c.cg] !== undefined) readout(c, st.cursor[c.cg]); } }); }
+    function redraw() { cards.forEach(function (c) { draw(c); if (st.cursor[c.cg] !== undefined) readout(c, st.cursor[c.cg]); }); }
+    function cur(it) { var g = it.id; return st.view[g] || full[g]; }
     function setView(it, a, b) {
-      var g = it.group || it.id, F = full[g]; if (!F) return;
+      var g = it.id, F = full[g]; if (!F) return;
       var span = F.xmax - F.xmin, minSpan = Math.max(span / 400, g === 'time' ? 0.2 : 0.2);
       if (b - a < minSpan) { var mid = (a + b) / 2; a = mid - minSpan / 2; b = mid + minSpan / 2; }
       if (b - a >= span) { delete st.view[g]; redrawGroup(g); return; }
@@ -94,7 +94,7 @@
       c.ro.textContent = parts.join(' · ');
       void lay;
     }
-    function setCursor(c, x) { st.cursor[c.g] = x; cards.forEach(function (o) { if (o.g === c.g) { draw(o); readout(o, x); } }); }
+    function setCursor(c, x) { st.cursor[c.cg] = x; cards.forEach(function (o) { if (o.cg === c.cg) { draw(o); readout(o, x); } }); }   // cursor stays shared by the group (same instant on every time chart)
 
     function bind(c) {
       var cv = c.cv, pts = {}, start = null, pinch = null, moved = false;

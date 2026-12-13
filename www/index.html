@@ -313,9 +313,9 @@
     <!-- ============ HISTORY ============ -->
     <section id="screen-history" class="screen" aria-label="History">
       <div class="card">
-        <div class="row between wrap"><h2>Saved records</h2><div class="row gap wrap"><button id="btnImport" class="btn small-btn">Import reading file</button><button id="btnClearAll" class="btn small-btn danger-o">Delete all</button></div></div>
-        <ul class="hint-list"><li><b>Import reading file</b> — opens a .lrm.json file sent from a phone.</li><li><b>Delete all</b> — removes every record on this device (cloud copies stay).</li><li><b>Compare selected</b> — tick 2 or more runs of the same lift, then compare them to find the vibration source.</li><li><b>Before / After</b> — tick the runs taken before and after a repair or adjustment (same lift; ideally UP and DOWN on each side) to see what changed.</li></ul>
-        <input id="fileImport" type="file" accept=".json,.lrm,application/json" hidden>
+        <div class="row between wrap"><h2>Saved records</h2><div class="row gap wrap"><button id="btnImport" class="btn small-btn">Import files</button><button id="btnImportDir" class="btn small-btn">Import folder</button><button id="btnClearAll" class="btn small-btn danger-o">Delete all</button></div></div>
+        <ul class="hint-list"><li><b>Import files / Import folder</b> — opens records on this PC: Google Drive files (.json.gz), a Drive folder downloaded as .zip, or a .lrm.json sent from a phone. They are kept in this list, so they open at once next time.</li><li><b>Delete all</b> — removes every record on this device (cloud copies stay).</li><li><b>Compare selected</b> — tick 2 or more runs of the same lift, then compare them to find the vibration source.</li><li><b>Before / After</b> — tick the runs taken before and after a repair or adjustment (same lift; ideally UP and DOWN on each side) to see what changed.</li></ul>
+        <input id="fileImport" type="file" accept=".json,.lrm,.gz,.zip,application/json,application/gzip,application/zip" multiple hidden><input id="dirImport" type="file" webkitdirectory multiple hidden>
         <p id="impMsg" class="muted small" role="status" aria-live="polite"></p>
         <p id="syncLine" class="muted small" hidden></p>
         <div class="row gap wrap" id="bldBar"><label class="grow">Building<select id="bldSel"></select><small class="hint">All saved lifts of this building.</small></label><button id="btnBld" class="btn small-btn" type="button" disabled>Building report (PDF)</button></div>
@@ -369,13 +369,7 @@
 
     <!-- ============ ADMIN (cloud, admin only) ============ -->
     <section id="screen-admin" class="screen" aria-label="Admin">
-      <div class="card" id="rqCard">
-        <div class="row between wrap"><h2>Access requests <span id="rqCount" class="chip">0</span></h2><button id="rqAlerts" class="btn small-btn" type="button">Desktop alerts</button></div>
-        <p class="muted small">New requests are also emailed to you. Approve to let the person sign in.</p>
-        <div id="rqList" class="rq-list"></div>
-        <p id="rqEmpty" class="muted small">No requests waiting.</p>
-        <p id="rqAdMsg" class="muted small" role="status" aria-live="polite"></p>
-      </div>
+      <div id="adRqNote" class="alert ad-rq-note" hidden><span id="adRqTxt"></span> <button id="adRqGo" class="btn small-btn" type="button">Open Users</button></div>
       <div class="card">
         <div class="row between wrap"><h2>Team records (cloud)</h2>
           <div class="row gap wrap"><button id="adRefresh" class="btn small-btn">Refresh</button><button id="adCsv" class="btn small-btn">Summary CSV</button></div></div>
@@ -385,23 +379,11 @@
           <label>User<select id="adUser"><option value="">All users</option></select><small class="hint">Show the records of one user only.</small></label>
           <label>Direction<select id="adDir"><option value="">UP and DOWN</option><option value="up">UP</option><option value="down">DOWN</option></select><small class="hint">Show only UP runs, only DOWN runs, or both.</small></label>
         </div>
+        <div class="row gap wrap ad-ba-bar"><button id="adBA" class="btn small-btn primary" type="button" disabled>Before / After (0)</button><button id="adClr" class="btn small-btn" type="button" hidden>Clear ticks</button></div>
+        <p class="muted small">Tick the runs taken before and after the work (same lift, UP and DOWN), then tap <b>Before / After</b> to see the improvement.</p>
+        <div id="adBAHost"></div>
         <p id="adMsg" class="muted small" role="status" aria-live="polite"></p>
         <div class="table-wrap"><table id="adTbl"></table></div>
-      </div>
-      <div class="card">
-        <h2>Users</h2>
-        <div class="table-wrap"><table id="usTbl"></table></div>
-        <h3>Add a user</h3>
-        <div class="grid2">
-          <label>Full name<input id="usName" type="text" autocomplete="off"><small class="hint">Full name of the new user.</small></label>
-          <label>ID (letters, digits . _ -)<input id="usUser" type="text" autocomplete="off" autocapitalize="none"><small class="hint">Login ID. Letters, digits, dot, dash and underscore only.</small></label>
-          <label>Section<input id="usSection" type="text" autocomplete="off"><small class="hint">Department or section of the user.</small></label>
-          <label>Email<input id="usEmail" type="email" autocomplete="off"><small class="hint">Email address of the user.</small></label>
-          <label>Password (6+ characters)<input id="usPass" type="text" autocomplete="off" autocapitalize="none"><small class="hint">First password for the user (6 or more characters). The user can change it later.</small></label>
-          <label>Role<select id="usRole"><option value="user">User (own records only)</option><option value="admin">Admin (all records)</option></select><small class="hint">User = sees own records only. Admin = sees all records and approves requests.</small></label>
-        </div>
-        <button id="usAdd" class="btn primary">Add user</button>
-        <p id="usMsg" class="muted small" role="status" aria-live="polite"></p>
       </div>
     </section>
 
@@ -439,6 +421,7 @@
         <button class="seg-b" data-sgroup="sensors" type="button">Sensors</button>
         <button class="seg-b" data-sgroup="lift" type="button">Lift data</button>
         <button class="seg-b" data-sgroup="account" type="button">Account</button>
+        <button class="seg-b" data-sgroup="users" id="sgUsers" type="button" hidden>Users <span id="sgBadge" class="badge" hidden></span></button>
         <button class="seg-b" data-sgroup="help" type="button">Help</button>
       </div>
       <div data-group="general" class="card">
@@ -551,6 +534,28 @@
           <button id="cDemoReset" class="btn small-btn danger-o">Clear demo data</button>
         </details>
       </div>
+      <div data-group="users" class="card" id="rqCard">
+        <div class="row between wrap"><h2>Access requests <span id="rqCount" class="chip">0</span></h2><button id="rqAlerts" class="btn small-btn" type="button">Desktop alerts</button></div>
+        <p class="muted small">New requests are also emailed to you. Approve to let the person sign in.</p>
+        <div id="rqList" class="rq-list"></div>
+        <p id="rqEmpty" class="muted small">No requests waiting.</p>
+        <p id="rqAdMsg" class="muted small" role="status" aria-live="polite"></p>
+      </div>
+      <div data-group="users" class="card" id="usCard">
+        <h2>Users</h2>
+        <div class="table-wrap"><table id="usTbl"></table></div>
+        <h3>Add a user</h3>
+        <div class="grid2">
+          <label>Full name<input id="usName" type="text" autocomplete="off"><small class="hint">Full name of the new user.</small></label>
+          <label>ID (letters, digits . _ -)<input id="usUser" type="text" autocomplete="off" autocapitalize="none"><small class="hint">Login ID. Letters, digits, dot, dash and underscore only.</small></label>
+          <label>Section<input id="usSection" type="text" autocomplete="off"><small class="hint">Department or section of the user.</small></label>
+          <label>Email<input id="usEmail" type="email" autocomplete="off"><small class="hint">Email address of the user.</small></label>
+          <label>Password (6+ characters)<input id="usPass" type="text" autocomplete="off" autocapitalize="none"><small class="hint">First password for the user (6 or more characters). The user can change it later.</small></label>
+          <label>Role<select id="usRole"><option value="user">User (own records only)</option><option value="admin">Admin (all records)</option></select><small class="hint">User = sees own records only. Admin = sees all records and approves requests.</small></label>
+        </div>
+        <button id="usAdd" class="btn primary">Add user</button>
+        <p id="usMsg" class="muted small" role="status" aria-live="polite"></p>
+      </div>
       <div data-group="help" class="card guide" id="guide">
         <h2>User guide</h2>
         <details open><summary>1. How to measure</summary>
@@ -595,7 +600,7 @@
       <div data-group="help" class="card">
         <h2>About</h2>
         <p class="small">Lift Ride Test <span id="ver"></span><br>Design &amp; Developed by Md. Saiful Islam</p>
-        <div class="row gap wrap"><button id="btnUpdCheck" class="btn small-btn" type="button">Check for updates</button><span id="updMsg" class="muted small" role="status"></span></div>
+        <div class="row gap wrap"><button id="btnUpdCheck" class="btn small-btn" type="button">Check for updates</button> <a id="updPage" class="btn small-btn" href="#" hidden>Open releases page</a><span id="updMsg" class="muted small" role="status"></span></div>
       </div>
     </section>
   </main>
@@ -653,6 +658,7 @@
 <script src="js/door.js"></script>
 <script src="js/research.js"></script>
   <script src="js/ba.js"></script>
+  <script src="js/importer.js"></script>
 <script src="js/analyzer.js"></script>
 <script src="js/drivehints.js"></script>
 <script src="js/pmt.js"></script>

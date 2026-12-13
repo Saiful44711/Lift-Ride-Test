@@ -72,7 +72,15 @@
         if (iso) pts = segPts(a[1], mk[a[0]], 'plus');
         st = 'Max Pk/Pk ' + f1(a[3].max) + ' · A95 ' + f1(a[3].a95) + ' · 0-Pk ' + f1(a[3].zp) + ' mg';
       }
-      list.push({ id: 'vib' + a[0], group: 'time', title: a[2], cfg: T0({ title: a[2], symmetricY: true, stats: st, series: series, hlines: hl, points: pts }) });
+      // v2.5.3: parts of the ISO-weighted signal beyond the limit line are drawn red
+      var over = null;
+      if (iso && showL && a[4] > 0) {
+        var lim = a[4] / 2, nOver = 0, tOver = null;
+        for (var qo = 0; qo < tt.length; qo++) if (Math.abs(a[1][qo] * MG) > lim) { nOver++; if (tOver === null) tOver = tt[qo]; }
+        over = { hi: lim, lo: -lim };
+        st += nOver ? ' · RED: beyond ±' + lim + ' mg (first at ' + tOver.toFixed(1) + ' s)' : ' · within ±' + lim + ' mg';
+      }
+      list.push({ id: 'vib' + a[0], group: 'time', title: a[2], cfg: T0({ title: a[2], symmetricY: true, stats: st, series: series, hlines: hl, points: pts, over: over }) });
     });
     list.push({ id: 'accel', group: 'time', title: T.accel, cfg: T0({ title: T.accel, symmetricY: true, stats: 'Max acc ' + m.aMax.toFixed(3) + ' · Max dec ' + m.dMax.toFixed(3) + ' m/s²',
       series: [{ x: tt, y: S.afl, label: T.accel }], hlines: showL ? [{ y: L.accel, label: T.limitUp + ' ' + L.accel }, { y: -L.decel, label: T.limitDn + ' ' + L.decel }] : [] }) });
@@ -90,18 +98,18 @@
       }
       var fr = { xmin: 0, xmax: m.vibHi };
       list.push({ id: 'fftz', group: 'freq', title: T.fftz, cfg: Object.assign({ title: T.fftz, xlabel: T.fftx, ylabel: T.ffty, series: [{ x: sp.nb.f, y: sp.nb.z, label: T.z }], vlines: fv, ymin: 0 }, fr) });
-      list.push({ id: 'ffth', group: 'freq', title: T.ffth, cfg: Object.assign({ title: T.ffth, xlabel: T.fftx, ylabel: T.ffty, series: [{ x: sp.nb.f, y: sp.nb.x, label: T.x }, { x: sp.nb.f, y: sp.nb.y, label: T.y, color: '#7048e8' }], vlines: fv, ymin: 0 }, fr) });
+      list.push({ id: 'ffth', group: 'freq', title: T.ffth, cfg: Object.assign({ title: T.ffth, xlabel: T.fftx, ylabel: T.ffty, series: [{ x: sp.nb.f, y: sp.nb.x, label: T.x }, { x: sp.nb.f, y: sp.nb.y, label: T.y, pi: 1 }], vlines: fv, ymin: 0 }, fr) });
     }
     var fc = sp.fc;
     var isoL = (L.comfort).toFixed(3), isoL2 = (L.comfort * 2).toFixed(3);
     list.push({ id: 'specz', group: 'oct', title: T.specz, cfg: { title: T.specz, xlabel: T.freq, ylabel: T.ylev, xlog: true, ylog: true, xmin: 0.5,
       series: [{ x: fc, y: scaleList(sp.z, MG), label: T.meas, marker: true, width: 2 },
-        { x: fc, y: scaleList(sp.isoZ1, MG), label: T.iso1 + isoL + ' m/s²', dash: true, color: '#2b8a3e' },
-        { x: fc, y: scaleList(sp.isoZ2, MG), label: T.iso1 + isoL2 + ' m/s²', dash: true, color: '#d9480f' }] } });
+        { x: fc, y: scaleList(sp.isoZ1, MG), label: T.iso1 + isoL + ' m/s²', dash: true, color: '#7a8ca0' },
+        { x: fc, y: scaleList(sp.isoZ2, MG), label: T.iso1 + isoL2 + ' m/s²', dash: true, color: '#c4302b' }] } });
     list.push({ id: 'spech', group: 'oct', title: T.spech, cfg: { title: T.spech, xlabel: T.freq, ylabel: T.ylev, xlog: true, ylog: true, xmin: 0.5,
-      series: [{ x: fc, y: scaleList(sp.x, MG), label: T.x, marker: true, width: 2 }, { x: fc, y: scaleList(sp.y, MG), label: T.y, marker: true, width: 2, color: '#7048e8' },
-        { x: fc, y: scaleList(sp.isoH1, MG), label: T.iso1 + isoL, dash: true, color: '#2b8a3e' },
-        { x: fc, y: scaleList(sp.isoH2, MG), label: T.iso1 + isoL2, dash: true, color: '#d9480f' }] } });
+      series: [{ x: fc, y: scaleList(sp.x, MG), label: T.x, marker: true, width: 2 }, { x: fc, y: scaleList(sp.y, MG), label: T.y, marker: true, width: 2, pi: 1 },
+        { x: fc, y: scaleList(sp.isoH1, MG), label: T.iso1 + isoL, dash: true, color: '#7a8ca0' },
+        { x: fc, y: scaleList(sp.isoH2, MG), label: T.iso1 + isoL2, dash: true, color: '#c4302b' }] } });
     return list;
   }
 

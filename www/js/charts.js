@@ -171,6 +171,13 @@
         }
       }
       if (se.line !== false) ctx.stroke(); ctx.setLineDash([]);
+      // v2.5.3: stroke the same line again in red where it lies beyond the limit (cfg.over = { hi, lo })
+      if (cfg.over && se.line !== false && !se.dash && typeof Path2D !== 'undefined') {
+        var yh = fy(cfg.over.hi), yl = cfg.over.lo !== undefined ? fy(cfg.over.lo) : T + ph, pz = new Path2D();
+        if (yh > T) pz.rect(L, T, pw, yh - T);
+        if (yl < T + ph) pz.rect(L, yl, pw, T + ph - yl);
+        ctx.save(); ctx.clip(pz); ctx.strokeStyle = C.limit; ctx.lineWidth = (se.width || 1.6) + 0.8; ctx.stroke(); ctx.restore();
+      }
       if (se.marker) {
         for (k = k0; k < k1; k++) { var ym = se.y[k]; if (ym === null || !isFinite(ym) || (cfg.ylog && ym <= 0)) continue; ctx.beginPath(); ctx.arc(fx(se.x[k]), fy(ym), Math.max(2.5, F * 0.28), 0, 6.2832); ctx.fill(); }
       }

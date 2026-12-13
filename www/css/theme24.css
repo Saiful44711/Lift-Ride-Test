@@ -205,3 +205,11 @@ main { scroll-behavior: smooth; padding: 14px 12px 20px; }
   #checkTbl td { display: block; padding: 2px 0; border: 0; }
   #checkTbl td:first-child { font-weight: 700; }
 }
+
+/* v2.5.3: admin Before / After */
+.ad-ba-bar { margin: 8px 0 4px; }
+#adTbl td.row-actions { white-space: nowrap; }
+#adTbl .ad-cb { width: 20px; height: 20px; margin: 0 8px 0 2px; vertical-align: middle; accent-color: #0b63c4; }
+#adTbl tr.ad-sel { background: rgba(11,99,196,.10); }
+.ad-rq-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+#sgUsers .badge { margin-left: 4px; }

@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.5.1';
+  var APP_VERSION = '2.5.3';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
@@ -81,7 +81,7 @@
     document.querySelectorAll('#screen-settings [data-group]').forEach(function (c) { c.hidden = c.dataset.group !== g; });
     try { localStorage.setItem('liftmeter.setGroup', g); } catch (e) { }
   }
-  document.querySelectorAll('#screen-settings [data-sgroup]').forEach(function (b) { b.addEventListener('click', function () { showSettingsGroup(b.dataset.sgroup); $('main').scrollTop = 0; }); });
+  document.querySelectorAll('#screen-settings [data-sgroup]').forEach(function (b) { b.addEventListener('click', function () { showSettingsGroup(b.dataset.sgroup); $('main').scrollTop = 0; if (b.dataset.sgroup === 'users' && window.__refreshUsers) window.__refreshUsers(); }); });
   (function () { var g = 'general'; try { g = localStorage.getItem('liftmeter.setGroup') || g; } catch (e) { } if (!document.querySelector('#screen-settings [data-sgroup="' + g + '"]')) g = 'general'; showSettingsGroup(g); })();
   window.__showSettingsGroup = showSettingsGroup;
 
@@ -637,7 +637,7 @@
         var cb = el('input'); cb.type = 'checkbox'; cb.className = 'cmp-cb'; cb.setAttribute('aria-label', 'Select for compare'); cb.checked = cmpSel.indexOf(it.id) >= 0;
         cb.addEventListener('change', function () { if (cb.checked) { if (cmpSel.indexOf(it.id) < 0) cmpSel.push(it.id); } else cmpSel = cmpSel.filter(function (x) { return x !== it.id; }); updCmpBtn(); });
         li.appendChild(cb);
-        var title = el('b', '', [it.meta.building, it.meta.lift || 'Lift'].filter(Boolean).join(' · ') + ' — ' + it.meta.date); info.appendChild(title);
+        var title = el('b', '', [it.meta.building, it.meta.lift || 'Lift'].filter(Boolean).join(' · ') + ' — ' + it.meta.date + (it.meta.byUser ? ' · by ' + it.meta.byUser : '')); info.appendChild(title);
         if (s.kind === 'static') info.appendChild(el('span', 'muted small', '📈 Still · ' + (s.dur || 0).toFixed(0) + ' s · rms Z ' + (s.rmsZ || 0).toFixed(2) + ' mg' + (s.peakF ? ' · peak ' + s.peakF.toFixed(1) + ' Hz' : '')));
         else if (s.kind === 'door') info.appendChild(el('span', 'muted small', '🚪 Door ' + (s.action || '') + ' · ' + s.count + ' movement(s) · cycle ' + (s.cycle || 0).toFixed(1) + ' s' + (s.maxDb !== null && s.maxDb !== undefined ? ' · ' + s.maxDb.toFixed(0) + ' dB(A)' : '') + (it.meta.demo ? ' · DEMO' : '')));
         else info.appendChild(el('span', 'muted small hist-line', (s.dir === 'up' ? '↑ ' : '↓ ') + (s.height || 0).toFixed(1) + ' m · ' + (s.vPeak || 0).toFixed(2) + ' m/s · a ' + (s.aMax || 0).toFixed(2) + ' · j ' + (s.jMax || 0).toFixed(1) + (it.meta.demo ? ' · DEMO' : '')));
@@ -918,6 +918,8 @@
     $('cSync').disabled = !signed; $('cLogout').disabled = !signed;
     $('cPwBox').hidden = !signed; $('cDemoBox').hidden = !Backend.isDemo();
     $('tabAdmin').hidden = !Backend.isAdmin();
+    $('sgUsers').hidden = !Backend.isAdmin();   // v2.5.3: requests and users live in Settings → Users (admin only)
+    if (!Backend.isAdmin() && $('sgUsers').classList.contains('active') && window.__showSettingsGroup) window.__showSettingsGroup('general');
     if (Backend.isAdmin()) pollRequests(); else $('adBadge').hidden = true;
     updateSendBtn();
     if (activeTab === 'admin' && !Backend.isAdmin()) showTab('measure');
@@ -986,7 +988,9 @@
     return isNaN(d) ? String(v).replace(/\s*GMT.*$/, '') : fmtDate(d);
   }
   window.__adDate = adDate;
+  var adTotal = 0;
   function renderAdminTable(total) {
+    adTotal = total; adSelUpdate();
     var tb = $('adTbl'); tb.textContent = ''; tb.className = 'ad-cards';
     var hr = el('tr'); ['', 'Date', 'User', 'Building', 'Lift', 'Dir', 'H (m)', 'v (m/s)', 'a (m/s²)', 'Jerk', 'A95 z (mg)', 'Limits'].forEach(function (h, i) { var th = el('th', i >= 6 && i <= 10 ? 'num' : '', h); hr.appendChild(th); }); tb.appendChild(hr);
     adRows.forEach(function (r) {
@@ -996,6 +1000,9 @@
       tr.appendChild(td(r.a95z === '' ? '–' : Number(r.a95z).toFixed(1), 'num'));
       var okc = el('td');
       setTimeout(function () { Array.prototype.forEach.call(tr.children, function (c, k) { if (LB[k]) c.setAttribute('data-l', LB[k]); }); }, 0); okc.appendChild(chip(r.allOk === 'yes' ? '✓' : '✗', r.allOk === 'yes' ? 'ok' : 'bad')); if (r.demo === 'yes') okc.appendChild(chip('DEMO', 'warn')); tr.appendChild(okc);
+      var cb = el('input', 'ad-cb'); cb.type = 'checkbox'; cb.checked = !!adSel[r.id]; cb.setAttribute('aria-label', 'Select for Before / After');
+      cb.addEventListener('change', function () { if (cb.checked) adSel[r.id] = r; else delete adSel[r.id]; tr.classList.toggle('ad-sel', cb.checked); adSelUpdate(); });
+      if (cb.checked) tr.classList.add('ad-sel'); ac.appendChild(cb);
       var open = el('button', 'btn small-btn primary', 'Open'), del = el('button', 'btn small-btn danger-o', 'Delete');
       open.addEventListener('click', function () { openCloud(r); });
       del.addEventListener('click', function () {
@@ -1006,6 +1013,29 @@
     });
     $('adMsg').textContent = total + ' record(s)' + (total > adRows.length ? ' — showing the newest ' + adRows.length : '') + '.';
   }
+  // v2.5.3: Before / After on team records (admin)
+  var adSel = {};
+  function adSelUpdate() {
+    var n = Object.keys(adSel).length;
+    $('adBA').disabled = n < 2; $('adBA').textContent = 'Before / After (' + n + ')'; $('adClr').hidden = !n;
+  }
+  function loadCloudItem(r) {
+    return Backend.get(r.id).then(function (o) {
+      var raw = { t: Float64Array.from(o.raw.t), ax: Float32Array.from(o.raw.ax), ay: Float32Array.from(o.raw.ay), az: Float32Array.from(o.raw.az), pt: Float64Array.from(o.raw.pt || []), p: Float64Array.from(o.raw.p || []) };
+      if (o.raw.snd) raw.snd = o.raw.snd;
+      var meta = Object.assign({}, o.meta); if (!meta.date && r.date) meta.date = adDate(r.date);
+      return runAnalysis(raw, meta, 'c' + o.id).then(function (a) { return { meta: meta, res: a.res, created: r.uploadedAt || 0, id: 'c' + o.id, owner: o.owner }; });
+    });
+  }
+  $('adBA').addEventListener('click', function () {
+    var rows = Object.keys(adSel).map(function (k) { return adSel[k]; }); if (rows.length < 2) return;
+    window.BAStart(function () {
+      var done = 0, out = [];
+      // one after the other: a phone on mobile data copes better than with many parallel downloads
+      return rows.reduce(function (p, r) { return p.then(function () { $('baMsg').textContent = 'Downloading ' + (++done) + ' / ' + rows.length + '…'; return loadCloudItem(r).then(function (it) { out.push(it); }); }); }, Promise.resolve()).then(function () { return out; });
+    }, $('adBAHost'));
+  });
+  $('adClr').addEventListener('click', function () { adSel = {}; adSelUpdate(); renderAdminTable(adTotal); });
   function openCloud(r) {
     $('adMsg').textContent = 'Downloading…';
     Backend.get(r.id).then(function (o) {
@@ -1020,6 +1050,7 @@
   ['adQ', 'adUser', 'adDir'].forEach(function (id) { $(id).addEventListener('change', refreshAdmin); });
   $('adQ').addEventListener('search', refreshAdmin);
   $('adRefresh').addEventListener('click', function () { refreshAdmin(); refreshUsers(); });
+  $('adRqGo').addEventListener('click', function () { showTab('settings'); if (window.__showSettingsGroup) window.__showSettingsGroup('users'); refreshUsers(); });
   $('adCsv').addEventListener('click', function () {
     if (!adRows.length) { $('adMsg').textContent = 'Nothing to export.'; return; }
     var cols = ['date', 'user', 'building', 'lift', 'from', 'to', 'dir', 'height', 'vPeak', 'v95', 'aMax', 'dMax', 'jMax', 'a95z', 'allOk', 'demo', 'uploadedAt'];
@@ -1030,6 +1061,8 @@
   var lastPending = -1, pollTimer = null;
   function setBadge(n) {
     var b = $('adBadge'); b.hidden = !n; b.textContent = n ? String(n) : '';
+    var sb = $('sgBadge'); sb.hidden = !n; sb.textContent = n ? String(n) : '';
+    $('adRqNote').hidden = !n; $('adRqTxt').textContent = n + ' access request(s) waiting for approval.';
     $('rqCount').textContent = String(n); $('rqCount').className = 'chip' + (n ? ' warn' : '');
     if (lastPending >= 0 && n > lastPending && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try { new Notification('Lift Ride Test', { body: (n - lastPending) + ' new access request(s) waiting for approval', icon: 'icons/icon-192.png' }); } catch (e) { /* ignore */ }
@@ -1038,13 +1071,14 @@
   }
   function pollRequests() {
     if (!Backend.isAdmin()) return;
-    Backend.me().then(function (o) { setBadge(o.pending || 0); if (activeTab === 'admin' && o.pending !== Number($('rqCount').dataset.shown || -1)) refreshUsers(); }).catch(function () { /* offline */ });
+    Backend.me().then(function (o) { setBadge(o.pending || 0); if ((activeTab === 'admin' || activeTab === 'settings') && o.pending !== Number($('rqCount').dataset.shown || -1)) refreshUsers(); }).catch(function () { /* offline */ });
     if (!pollTimer) pollTimer = setInterval(function () { if (Backend.isAdmin()) pollRequests(); }, 120000);
   }
   $('rqAlerts').addEventListener('click', function () {
     if (typeof Notification === 'undefined') { $('rqAdMsg').textContent = 'This browser has no desktop notifications. You still get emails.'; return; }
     Notification.requestPermission().then(function (p) { $('rqAdMsg').textContent = p === 'granted' ? 'Desktop alerts on (while the app is open).' : 'Desktop alerts were not allowed. You still get emails.'; });
   });
+  window.__refreshUsers = function () { refreshUsers(); };
   function refreshUsers() {
     if (!Backend.isAdmin()) return;
     Backend.users().then(function (o) {
@@ -1113,34 +1147,45 @@
     var doc = { format: 'lift-ride-meter-reading', version: APP_VERSION, exported: new Date().toISOString(), meta: current.meta, raw: pk };
     saveFile(baseName() + '.lrm.json', 'application/json', JSON.stringify(doc)).then(function (m) { $('exportMsg').textContent = m; }).catch(function (e) { $('exportMsg').textContent = '⚠ ' + e.message; });
   });
+  // v2.5.3: import many files / a folder / a Drive zip; records stay in History, so they open at once later
   $('btnImport').addEventListener('click', function () { $('fileImport').value = ''; $('fileImport').click(); });
-  $('fileImport').addEventListener('change', function () {
-    var f = this.files && this.files[0]; if (!f) return;
-    if (f.size > 20 * 1024 * 1024) { $('impMsg').textContent = '⚠ File is too large.'; return; }
-    var rd = new FileReader();
-    rd.onload = function () {
-      try {
-        var d = JSON.parse(rd.result);
-        if (!d || d.format !== 'lift-ride-meter-reading' || !d.raw || !d.meta) throw new Error('This is not a Lift Ride Test reading file.');
-        var why = CloudLogic.validateUpload({ clientId: 'import-file', meta: d.meta, summary: {}, raw: d.raw });
-        if (why) throw new Error(why);
-        var raw = { t: Float64Array.from(d.raw.t), ax: Float32Array.from(d.raw.ax), ay: Float32Array.from(d.raw.ay), az: Float32Array.from(d.raw.az), pt: Float64Array.from(d.raw.pt || []), p: Float64Array.from(d.raw.p || []) };
-        if (d.raw.snd) raw.snd = d.raw.snd;
-        var meta = Object.assign({}, d.meta, { imported: f.name });
-        $('impMsg').textContent = 'Analysing…';
-        runAnalysis(raw, meta, 'i' + (++cidSeq)).then(function (o) {
-          return Store.add(meta, raw, summarize(o.res)).then(function (id) {
-            return Store.setCloud(id, { state: 'imported' }).then(function () {
-              current = { id: id, meta: meta, raw: raw, res: o.res, src: o.src, cid: 'r' + id }; anaSeq++;
-              $('impMsg').textContent = 'Imported ' + f.name + ' ✓'; renderResults(); showTab('results');
-            });
+  $('btnImportDir').addEventListener('click', function () { $('dirImport').value = ''; $('dirImport').click(); });
+  function importFiles(files) {
+    var msg = $('impMsg'), added = 0, dup = 0, bad = [], lastId = null, lastItem = null;
+    if (!files || !files.length) return Promise.resolve();
+    msg.textContent = 'Reading…';
+    return Store.list().then(function (have) {
+      var keys = {}; have.forEach(function (it) { if (it.meta && it.meta.srcKey) keys[it.meta.srcKey] = 1; });
+      return LRImport.fromFiles(files, function (i, n, name) { msg.textContent = 'Reading ' + i + ' / ' + n + ': ' + name; }).then(function (list) {
+        var ok = list.filter(function (x) { if (x.error) bad.push(x.name.split('/').pop() + ' (' + x.error + ')'); return x.doc; }), k = 0;
+        return ok.reduce(function (p, x) {
+          return p.then(function () {
+            k++; var d = x.doc, key = LRImport.keyOf(d);
+            if (keys[key]) { dup++; return; }
+            var why = CloudLogic.validateUpload({ clientId: 'import-file', meta: d.meta, summary: {}, raw: d.raw });
+            if (why) { bad.push(x.name.split('/').pop() + ' (' + why + ')'); return; }
+            var raw = { t: Float64Array.from(d.raw.t), ax: Float32Array.from(d.raw.ax), ay: Float32Array.from(d.raw.ay), az: Float32Array.from(d.raw.az), pt: Float64Array.from(d.raw.pt || []), p: Float64Array.from(d.raw.p || []) };
+            if (d.raw.snd) raw.snd = d.raw.snd;
+            var meta = Object.assign({}, d.meta, { imported: x.name.split('/').pop(), srcKey: key }); if (d.user) meta.byUser = d.user;
+            msg.textContent = 'Analysing ' + k + ' / ' + ok.length + '…';
+            return runAnalysis(raw, meta, 'i' + (++cidSeq)).then(function (o) {
+              return Store.add(meta, raw, summarize(o.res)).then(function (id) {
+                keys[key] = 1; added++; lastId = id; lastItem = { id: id, meta: meta, raw: raw, res: o.res, src: o.src, cid: 'r' + id };
+                return Store.setCloud(id, { state: 'imported' });
+              });
+            }).catch(function (e) { bad.push(x.name.split('/').pop() + ' (' + e.message + ')'); });
           });
-        }).catch(function (e) { $('impMsg').textContent = '⚠ ' + e.message; });
-      } catch (e) { $('impMsg').textContent = '⚠ ' + e.message; }
-    };
-    rd.onerror = function () { $('impMsg').textContent = '⚠ Could not read the file.'; };
-    rd.readAsText(f);
-  });
+        }, Promise.resolve());
+      });
+    }).then(function () {
+      msg.textContent = 'Imported ' + added + ' record(s)' + (dup ? ', ' + dup + ' already in the list' : '') + (bad.length ? ', ' + bad.length + ' skipped: ' + bad.slice(0, 3).join('; ') + (bad.length > 3 ? ' …' : '') : '') + '.';
+      renderHistory();
+      if (added === 1 && files.length === 1 && lastItem) { current = lastItem; anaSeq++; renderResults(); showTab('results'); }
+    }).catch(function (e) { msg.textContent = '⚠ ' + (e && e.message || e); });
+  }
+  $('fileImport').addEventListener('change', function () { importFiles(this.files); });
+  $('dirImport').addEventListener('change', function () { importFiles(this.files); });
+  window.__importFiles = importFiles;
 
   /* ---------------- start-up ---------------- */
   $('ver').textContent = 'v' + APP_VERSION + (window.LRM_BUILD && LRM_BUILD.build ? ' · build ' + LRM_BUILD.build : '');

@@ -35,7 +35,7 @@ function memStore() {
     return { ctx, page };
   }
   const runDemo = async (page) => { await page.click('[data-tab=measure]'); await page.click('#btnStart'); await page.waitForFunction(() => document.querySelector('#screen-results').classList.contains('active'), null, { timeout: 40000 }); await page.waitForTimeout(400); };
-  const tab = async (page, t) => { if (t === 'more') { await page.click('[data-tab=settings]'); await page.click('[data-sgroup=account]'); } else await page.click(`[data-tab=${t}]`); await page.waitForTimeout(250); };
+  const tab = async (page, t) => { if (t === 'users') { await page.click('[data-tab=settings]'); await page.click('[data-sgroup=users]'); } else if (t === 'admin_records') { await page.click('[data-tab=admin]'); } else if (t === 'more') { await page.click('[data-tab=settings]'); await page.click('[data-sgroup=account]'); } else await page.click(`[data-tab=${t}]`); await page.waitForTimeout(250); };
 
   /* ===== A. demo server: sign-in, manual send, access request + approval, admin ===== */
   let { ctx, page } = await newPage(390, 844, 'dark');
@@ -92,12 +92,16 @@ function memStore() {
   // admin
   await page.fill('#lgUser', 'admin'); await page.fill('#lgPass', 'admin123'); await page.click('#lgGo'); await page.waitForTimeout(700);
   check('admin signs in, lands on Admin, sees a request badge', await page.locator('#screen-admin').isVisible() && (await page.locator('#adBadge').innerText()) === '1');
+  check('Admin screen shows the waiting-request note', await page.locator('#adRqNote').isVisible(), await page.locator('#adRqTxt').innerText());
+  await page.click('#adRqGo'); await page.waitForTimeout(300);
+  check('Open Users goes to Settings → Users', await page.locator('#rqCard').isVisible() && await page.locator('#usCard').isVisible());
   await page.waitForFunction(() => document.querySelectorAll('#rqList .rq-item').length >= 1, null, { timeout: 8000 });
   check('request shows name, ID, section, email', /Sumon Ahmed/.test(await page.locator('#rqList').innerText()) && /wal-1001/.test(await page.locator('#rqList').innerText()) && /Installation/.test(await page.locator('#rqList').innerText()) && /sumon@example.com/.test(await page.locator('#rqList').innerText()));
   check('demo server recorded an admin notification', (await page.evaluate(() => JSON.parse(localStorage.getItem('liftmeter.demo.cloud')).notes.filter(n => n.kind === 'request').length)) === 1);
   await page.screenshot({ path: OUT + '/29_admin_requests_dark_mobile.png' });
   await page.locator('#rqList .rq-item', { hasText: 'wal-1001' }).locator('text=Approve').click(); await page.waitForTimeout(600);
   check('approve: request gone, badge cleared, user listed as Active', await page.locator('#rqEmpty').isVisible() && await page.locator('#adBadge').isHidden() && /Active/.test(await page.locator('#usTbl tr', { hasText: 'wal-1001' }).innerText()));
+  await tab(page, 'admin_records');
   await page.waitForFunction(() => document.querySelectorAll('#adTbl tr').length >= 5, null, { timeout: 15000 });
   const nRows = await page.locator('#adTbl tr').count() - 1;
   check('admin sees every user\'s sent records (3 seeded + 1 sent)', nRows === 4, 'rows=' + nRows);
@@ -125,7 +129,7 @@ function memStore() {
   const pdf = fs.readFileSync(await dl1.path()); check('PDF export works for a cloud record', pdf.slice(0, 5).toString() === '%PDF-' && pdf.length > 50000, pdf.length + ' bytes');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#btnCsv')]); check('CSV export works for a cloud record', fs.statSync(await dl2.path()).size > 10000);
   await page.screenshot({ path: OUT + '/26_cloud_record_results_mobile.png' });
-  await tab(page, 'admin');
+  await tab(page, 'users');
   await page.fill('#usName', 'New Person'); await page.fill('#usUser', 'Newbie'); await page.fill('#usPass', 'abc'); await page.click('#usAdd'); await page.waitForTimeout(400);
   check('adding a user with a short password is refused', /6 to 64/.test(await page.locator('#usMsg').innerText()));
   await page.fill('#usPass', 'abcdef'); await page.fill('#usSection', 'QC'); await page.click('#usAdd'); await page.waitForTimeout(500);
@@ -134,6 +138,7 @@ function memStore() {
   check('user can be disabled', (await page.locator('#usTbl tr', { hasText: 'newbie' }).innerText()).includes('Disabled'));
   await page.locator('#usTbl tr', { hasText: 'Demo Admin' }).locator('text=Disable').click(); await page.waitForTimeout(400);
   check('admin cannot disable own account', /cannot disable your own/.test(await page.locator('#usMsg').innerText()), await page.locator('#usMsg').innerText());
+  await tab(page, 'admin_records'); await page.waitForTimeout(200);
   const before = await page.locator('#adTbl tr').count();
   const delBtn = page.locator('#adTbl tr', { hasText: 'rahim' }).first().locator('button.danger-o'); await delBtn.click(); await delBtn.click(); await page.waitForTimeout(700);
   check('admin deletes a record (two taps)', await page.locator('#adTbl tr').count() === before - 1);
@@ -151,7 +156,7 @@ function memStore() {
   check('imported record listed, no Send button for it', await page.locator('#histList li').count() === 1 && await page.locator('#histList .sync-btn').count() === 0);
   fs.writeFileSync(OUT + '/bad.json', '{"hello":1}');
   await page.setInputFiles('#fileImport', OUT + '/bad.json'); await page.waitForTimeout(400);
-  check('a wrong file is refused with a message', /not a Lift Ride Test reading/.test(await page.locator('#impMsg').innerText()));
+  check('a wrong file is refused with a message', /not a Lift Ride Test file/.test(await page.locator('#impMsg').innerText()));
   await ctx.close();
 
   /* ===== B. real fetch path against a mocked Apps Script ===== */

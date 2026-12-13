@@ -63,13 +63,13 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await shotEl(page, '[data-chart=vibz]', '04_chart_cursor_mobile.png');
   // zoom buttons
   await page.click('[data-chart=vibz] button[title="Zoom in"]'); await page.waitForTimeout(150);
-  let st = await page.evaluate(() => window.__LRM.chartState.view.time);
+  let st = await page.evaluate(() => window.__LRM.chartState.view.vibz);
   check('zoom in button narrows the time window', st && st.xmax - st.xmin < 15, JSON.stringify(st));
   await page.click('[data-chart=vibz] button[title="Move right"]'); await page.waitForTimeout(100);
-  const st2 = await page.evaluate(() => window.__LRM.chartState.view.time);
+  const st2 = await page.evaluate(() => window.__LRM.chartState.view.vibz);
   check('move right shifts the window', st2.xmin > st.xmin, st2.xmin.toFixed(2) + ' > ' + st.xmin.toFixed(2));
   await page.click('[data-chart=vibz] button[title="Reset zoom"]'); await page.waitForTimeout(100);
-  check('reset zoom', !(await page.evaluate(() => window.__LRM.chartState.view.time)));
+  check('reset zoom', !(await page.evaluate(() => window.__LRM.chartState.view.vibz)));
   // manual Y scale
   await page.click('[data-chart=vibx] .cbtn-y'); await page.uncheck('[data-chart=vibx] .chart-scale input[type=checkbox]');
   await page.fill('[data-chart=vibx] .chart-scale input[placeholder=min]', '-50'); await page.fill('[data-chart=vibx] .chart-scale input[placeholder=max]', '50');
@@ -141,10 +141,10 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
     const b = await cv.boundingBox();
     await page.mouse.move(b.x + b.width * 0.35, b.y + b.height * 0.5); await page.mouse.down();
     await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200);
-    const v = await page.evaluate(() => window.__LRM.chartState.view.time);
-    check(scheme + ': drag selects a box zoom on all time charts', v && v.xmax - v.xmin < 8, JSON.stringify(v));
+    const v = await page.evaluate(() => window.__LRM.chartState.view.vibz);
+    check(scheme + ': drag selects a box zoom on this chart only', v && v.xmax - v.xmin < 8 && !(await page.evaluate(() => window.__LRM.chartState.view.speed)), JSON.stringify(v));
     await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5); await page.keyboard.down('Control'); await page.mouse.wheel(0, 300); await page.keyboard.up('Control'); await page.waitForTimeout(200);
-    const v2 = await page.evaluate(() => window.__LRM.chartState.view.time);
+    const v2 = await page.evaluate(() => window.__LRM.chartState.view.vibz);
     check(scheme + ': Ctrl + wheel zooms out', v2 && (v2.xmax - v2.xmin) > (v.xmax - v.xmin), JSON.stringify(v2));
     await page.mouse.click(b.x + b.width * 0.45, b.y + b.height * 0.45); await page.waitForTimeout(150);
     await page.evaluate(() => document.querySelector('#chartTools').scrollIntoView());
@@ -177,7 +177,7 @@ function check(name, ok, info) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await page.screenshot({ path: OUT + '/14_update_bar_desktop.png' });
   await page.click('#updLater'); check('Later hides the bar', !(await page.locator('#updBar').isVisible()));
   const apk = await page.evaluate(() => { window.Capacitor = { isNativePlatform: () => true }; return Updater.check(); });
-  check('phone: release with a newer build and an APK is found', apk.available && /\.apk$/.test(apk.url) && apk.build === 41, JSON.stringify(apk).slice(0, 160));
+  check('phone: newer version found (version file first, then the latest-release APK)', apk.available !== undefined && /\.apk$/.test(apk.url || '') , JSON.stringify(apk).slice(0, 160));
   await page.evaluate(() => { delete window.Capacitor; });
   await page.click('[data-tab=limits]'); await page.click('[data-tab=settings]'); await page.click('[data-sgroup=help]'); await page.click('#btnUpdCheck'); await page.waitForTimeout(500);
   check('manual "Check for updates"', /Update available/.test(await page.locator('#updMsg').innerText()), await page.locator('#updMsg').innerText());

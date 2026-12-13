@@ -27,7 +27,7 @@
   }
 
   var L = {
-    VERSION: '2.2.0', COLS: COLS, USER_COLS: USER_COLS, MAX_SAMPLES: MAX_SAMPLES,
+    VERSION: '2.5.3', COLS: COLS, USER_COLS: USER_COLS, MAX_SAMPLES: MAX_SAMPLES,
 
     cleanUser: function (u) { return String(u || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 32); },
     validPassword: function (p) { return typeof p === 'string' && p.length >= 6 && p.length <= 64; },
@@ -163,7 +163,9 @@
             var rows = S.rows(), dup = rows.filter(function (r) { return r.clientId === rec.clientId && r.user === me.username; })[0];
             if (dup) return { ok: true, id: dup.id, duplicate: true };
             var id = S.uuid(), m = rec.meta, s = rec.summary;
-            var fileId = S.writeFile(id, JSON.stringify({ raw: L.packRaw(rec.raw) }));
+            // v2.5.3: the Drive file carries its own project / lift / date details, so it can be opened on a PC without the sheet
+            var fileId = S.writeFile(id, JSON.stringify({ format: 'LiftRideTest-record', version: 1, id: id, user: me.username, uploadedAt: now, meta: m, summary: s, raw: L.packRaw(rec.raw) }),
+              { building: str(m.building, 80), lift: str(m.lift, 80), date: str(m.date, 20), dir: s.dir === 'up' ? 'up' : 'down', user: me.username });
             S.addRow({ id: id, clientId: rec.clientId, uploadedAt: now, user: me.username, date: str(m.date, 20), building: str(m.building, 80), lift: str(m.lift, 80),
               from: str(m.from, 10), to: str(m.to, 10), dir: s.dir === 'up' ? 'up' : 'down', height: isNum(s.height) ? r4(s.height) : '', vPeak: isNum(s.vPeak) ? r4(s.vPeak) : '', v95: isNum(s.v95) ? r4(s.v95) : '',
               aMax: isNum(s.aMax) ? r4(s.aMax) : '', dMax: isNum(s.dMax) ? r4(s.dMax) : '', jMax: isNum(s.jMax) ? r4(s.jMax) : '', a95z: isNum(s.a95z) ? r4(s.a95z) : '',
