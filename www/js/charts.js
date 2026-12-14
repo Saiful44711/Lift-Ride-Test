@@ -353,13 +353,14 @@
   function lowerBound(a, v) { var lo = 0, hi = a.length; while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
   function nearest(a, v) { var k = lowerBound(a, v); if (k <= 0) return 0; if (k >= a.length) return a.length - 1; return (v - a[k - 1] <= a[k] - v) ? k - 1 : k; }
 
-  // v2.5.4: Before / After line styles — two very different hues, Before dashed and thinner, After solid and thicker
+  // v2.5.4: Before / After line styles — two very different hues
   function baStyles(C) {
     C = C || themeColors();
     var h = String(C.bg).replace('#', ''), dark = false;
     if (/^[0-9a-f]{6}$/i.test(h)) { var r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16); dark = (0.299 * r + 0.587 * g + 0.114 * b) < 128; }
-    return { before: { label: 'Before', color: dark ? '#ffb020' : '#d46b08', width: 2, dash: [6, 4], top: true },
-             after: { label: 'After', color: dark ? '#22d3ee' : '#0050c8', width: 2.6 } };
+    // v2.5.4b: both solid and thin (a dash breaks up a ragged spectrum line); the two hues alone keep them apart
+    return { before: { label: 'Before', color: dark ? '#ffa31a' : '#e06c00', width: 1.3, top: true },
+             after: { label: 'After', color: dark ? '#22d3ee' : '#0050c8', width: 1.5 } };
   }
   function baSeries(b, a, C) { var s = baStyles(C); return [Object.assign({ x: b.f || b.x, y: b.y }, s.before), Object.assign({ x: a.f || a.x, y: a.y }, s.after)]; }
 

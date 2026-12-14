@@ -63,7 +63,7 @@ const margins = page => page.evaluate(() => Array.from(document.querySelectorAll
       for (let i = 0; i < d.length; i += 4) { if (near(i, B)) nb++; else if (near(i, A)) na++; }
       return { nb, na, dist: Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]) + Math.abs(B[2] - A[2]), before: st.before.color, after: st.after.color };
     });
-    check(tag + ': Before and After colours both drawn and far apart', col.nb > (w < 500 ? 200 : 80) && col.na > (w < 500 ? 200 : 80) && col.dist > 250, JSON.stringify(col));
+    check(tag + ': Before and After colours both drawn and far apart', col.nb > 80 && col.na > 80 && col.dist > 250, JSON.stringify(col));
     for (const ax of [0, 1, 2]) { const c = page.locator('canvas.ba-chart').nth(ax); await c.scrollIntoViewIfNeeded(); await c.screenshot({ path: OUT + '/' + tag + '_ba_up_' + 'zxy'[ax] + '.png' }); }
     await ctx.close();
   }

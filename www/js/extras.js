@@ -195,7 +195,7 @@
     baOut.groups.forEach(function (g) {
       (g._charts || []).forEach(function (ch) {
         var w = ch.cv.clientWidth || (ch.cv.parentNode ? ch.cv.parentNode.clientWidth : 340), C = Charts.themeColors(), W = Math.max(240, w);
-        Charts.draw(ch.cv, Object.assign({}, ch.cfg, { width: W, height: W < 360 ? 220 : 250, font: W < 330 ? 11 : 12, dpr: window.devicePixelRatio || 1, colors: C, series: Charts.baSeries(ch.b, ch.a, C) }));
+        Charts.draw(ch.cv, Object.assign({}, ch.cfg, { width: W, height: W < 360 ? 270 : W < 700 ? 310 : 400, font: W < 330 ? 11 : W < 700 ? 12 : 13, dpr: window.devicePixelRatio || 1, colors: C, series: Charts.baSeries(ch.b, ch.a, C) }));
       });
     });
   }

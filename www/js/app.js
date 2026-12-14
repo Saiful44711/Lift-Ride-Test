@@ -4,7 +4,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var Core = window.LiftCore;
-  var APP_VERSION = '2.5.4';
+  var APP_VERSION = '2.5.5';
   var params = new URLSearchParams(location.search);
 
   /* ---------------- settings ---------------- */
