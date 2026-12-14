@@ -177,11 +177,13 @@
         });
         sec.appendChild(ul);
       }
-      if (g.spec && g.spec.before.z && g.spec.after.z) {
-        var cv = document.createElement('canvas'); cv.className = 'ba-chart'; sec.appendChild(cv);
-        g._chart = { cv: cv, cfg: { title: 'Vertical Z spectrum (steady speed)', xlabel: 'Hz', ylabel: 'mg', ymin: 0, xmin: 0, xmax: 60, legendRow: true,
-          series: [{ x: g.spec.before.z.f, y: g.spec.before.z.y, label: 'Before', color: '#8a96a3', width: 1.6 }, { x: g.spec.after.z.f, y: g.spec.after.z.y, label: 'After', color: '#0b63c4', width: 1.6 }] } };
-      }
+      // v2.5.4: one spectrum chart per axis (Z, X, Y)
+      g._charts = []; var chWrap = document.createElement('div'); chWrap.className = 'ba-charts'; sec.appendChild(chWrap);
+      if (g.spec) [['z', 'Vertical Z spectrum (steady speed)'], ['x', 'Horizontal X front-back spectrum'], ['y', 'Horizontal Y side-side spectrum']].forEach(function (q) {
+        var b = g.spec.before[q[0]], a = g.spec.after[q[0]]; if (!b || !a) return;
+        var cv = document.createElement('canvas'); cv.className = 'ba-chart'; cv.dataset.axis = q[0]; chWrap.appendChild(cv);
+        g._charts.push({ cv: cv, b: b, a: a, cfg: { title: q[1], xlabel: 'Hz', ylabel: 'mg', ymin: 0, xmin: 0, xmax: 60, legendRow: true } });
+      });
       box.appendChild(sec);
     });
     baDraw();
@@ -191,8 +193,10 @@
   function baDraw() {
     if (!baOut) return;
     baOut.groups.forEach(function (g) {
-      if (!g._chart) return; var w = g._chart.cv.parentNode ? g._chart.cv.parentNode.clientWidth : 340;
-      Charts.draw(g._chart.cv, Object.assign({}, g._chart.cfg, { width: Math.max(280, w), height: 240, dpr: window.devicePixelRatio || 1, colors: Charts.themeColors ? Charts.themeColors() : undefined }));
+      (g._charts || []).forEach(function (ch) {
+        var w = ch.cv.clientWidth || (ch.cv.parentNode ? ch.cv.parentNode.clientWidth : 340), C = Charts.themeColors(), W = Math.max(240, w);
+        Charts.draw(ch.cv, Object.assign({}, ch.cfg, { width: W, height: W < 360 ? 220 : 250, font: W < 330 ? 11 : 12, dpr: window.devicePixelRatio || 1, colors: C, series: Charts.baSeries(ch.b, ch.a, C) }));
+      });
     });
   }
   window.addEventListener('resize', function () { if (!$('baPanel').hidden) baDraw(); });

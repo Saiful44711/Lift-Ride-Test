@@ -34,7 +34,8 @@
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
     ctx.font = F + 'px ' + fam; ctx.textBaseline = 'middle';
 
-    var L = F * 4.6, R = F * 1.0, T = cfg.title ? F * 2.6 : F * 1.2, B = F * 3.2;
+    // v2.5.4: L/R are only estimates here (used to wrap stats/legend); the real, equal left/right margins are set from the y tick labels below
+    var L = F * 4.2, R = F * 4.2, T = cfg.title ? F * 2.6 : F * 1.2, B = F * 3.2;
     // v2.2.1: stats wrap onto a second line on narrow charts
     var statLines = [];
     if (cfg.stats) {
@@ -86,6 +87,16 @@
     if (cfg.xlog) { xmin = Math.max(xmin, 1e-3); }
     if (xmax - xmin < 1e-9) xmax = xmin + 1;
 
+    // v2.5.4: left margin = widest y tick label (+ y-axis title); right margin = the same, so the plot sits in the middle of the card
+    (function () {
+      var labs = [], st;
+      if (cfg.ylog) { for (var de2 = Math.floor(Math.log10(ymin)); de2 <= Math.ceil(Math.log10(ymax)); de2++) [1, 2, 5].forEach(function (mu) { var tv = mu * Math.pow(10, de2); if (tv >= ymin && tv <= ymax) labs.push(String(tv)); }); }
+      else { st = niceStep(ymax - ymin, Math.max(3, Math.floor(ph / (F * 3.2)))); for (var v2 = Math.ceil(ymin / st) * st; v2 <= ymax + 1e-9; v2 += st) labs.push(fmt(v2, st)); }
+      var mw = 0; labs.forEach(function (t) { mw = Math.max(mw, ctx.measureText(t).width); });
+      var side = Math.ceil((cfg.ylabel ? F * 1.7 : F * 0.5) + mw + 8);
+      L = side; R = cfg.centered === false ? F : side; pw = Math.max(40, W - L - R);
+    })();
+
     function fx(v) { return cfg.xlog ? L + (Math.log10(v) - Math.log10(xmin)) / (Math.log10(xmax) - Math.log10(xmin)) * pw : L + (v - xmin) / (xmax - xmin) * pw; }
     function fy(v) { return cfg.ylog ? T + ph - (Math.log10(Math.max(v, 1e-9)) - Math.log10(ymin)) / (Math.log10(ymax) - Math.log10(ymin)) * ph : T + ph - (v - ymin) / (ymax - ymin) * ph; }
 
@@ -131,9 +142,10 @@
     if (!cfg.ylog && ymin < 0 && ymax > 0) { ctx.strokeStyle = C.axis; ctx.globalAlpha = .5; var z = Math.round(fy(0)) + .5; ctx.beginPath(); ctx.moveTo(L, z); ctx.lineTo(L + pw, z); ctx.stroke(); ctx.globalAlpha = 1; }
 
     // title, axis labels
-    ctx.fillStyle = C.fg; ctx.textAlign = 'left';
-    if (cfg.title) { ctx.font = 'bold ' + (F * 1.1) + 'px ' + fam; ctx.fillText(cfg.title, L, F * 1.3); ctx.font = F + 'px ' + fam; }
-    if (statLines.length) { ctx.fillStyle = C.axis; ctx.font = (F * 0.95) + 'px ' + fam; statLines.forEach(function (ln, k) { ctx.fillText(ln, L, F * (cfg.title ? 2.75 : 1.3) + k * F * 1.3); }); ctx.font = F + 'px ' + fam; }
+    ctx.fillStyle = C.fg; ctx.textAlign = 'center';
+    var midX = L + pw / 2;
+    if (cfg.title) { fitText(ctx, cfg.title, 'bold ', F * 1.1, fam, W - 8); ctx.fillText(cfg.title, midX, F * 1.3); ctx.font = F + 'px ' + fam; }
+    if (statLines.length) { ctx.fillStyle = C.axis; statLines.forEach(function (ln, k) { fitText(ctx, ln, '', F * 0.95, fam, W - 8); ctx.fillText(ln, midX, F * (cfg.title ? 2.75 : 1.3) + k * F * 1.3); }); ctx.font = F + 'px ' + fam; }
     ctx.fillStyle = C.axis; ctx.textAlign = 'center';
     if (cfg.xlabel) ctx.fillText(cfg.xlabel, L + pw / 2, H - F * 0.9);
     if (cfg.ylabel) { ctx.save(); ctx.translate(F * 0.9, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(cfg.ylabel, 0, 0); ctx.restore(); }
@@ -148,10 +160,12 @@
       ctx.strokeStyle = h.color || C.limit; ctx.lineWidth = 1.4; ctx.setLineDash(h.dash === false ? [] : [6, 4]);
       var y3 = fy(h.y); ctx.beginPath(); ctx.moveTo(L, y3); ctx.lineTo(L + pw, y3); ctx.stroke(); ctx.setLineDash([]);
     });
-    cfg.series.forEach(function (se, si) {
+    // v2.5.4: a series with top:true is drawn last (Before dashed over After, so both stay visible where they overlap)
+    cfg.series.map(function (se, si) { return [se, si]; }).sort(function (a, b) { return (a[0].top ? 1 : 0) - (b[0].top ? 1 : 0) || a[1] - b[1]; }).forEach(function (pr) {
+      var se = pr[0], si = pr[1];
       var col = se.color || C.palette[(se.pi !== undefined ? se.pi : si) % C.palette.length];
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = se.width || 1.6; ctx.lineJoin = 'round';
-      ctx.setLineDash(se.dash ? [6, 4] : []);
+      ctx.setLineDash(se.dash ? (Array.isArray(se.dash) ? se.dash : [6, 4]) : []);
       var n = se.x.length, k0 = 0, k1 = n;
       if (V && n > 2 && se.x[n - 1] > se.x[0]) { k0 = Math.max(0, lowerBound(se.x, xmin) - 1); k1 = Math.min(n, lowerBound(se.x, xmax) + 2); }
       var step = Math.max(1, Math.floor((k1 - k0) / (pw * 1.5))), started = false;
@@ -235,9 +249,12 @@
 
     // legend
     ctx.textAlign = 'left';
+    var rowW = [];
+    legend.forEach(function (it) { var w = it.x + F * 1.5 + ctx.measureText(it.se.label).width; rowW[it.row] = Math.max(rowW[it.row] || 0, w); });
     legend.forEach(function (it) {
-      var col2 = it.se.color || C.palette[(it.se.pi !== undefined ? it.se.pi : it.si) % C.palette.length], lx = L + it.x, ly = T - F * 0.9 - (legRows - 1 - it.row) * F * 1.5;
-      ctx.fillStyle = col2; ctx.fillRect(lx, ly - F * 0.35, F * 1.2, F * 0.7);
+      var col2 = it.se.color || C.palette[(it.se.pi !== undefined ? it.se.pi : it.si) % C.palette.length], lx = Math.max(4, L + (pw - rowW[it.row]) / 2) + it.x, ly = T - F * 0.9 - (legRows - 1 - it.row) * F * 1.5;
+      if (it.se.dash) { ctx.strokeStyle = col2; ctx.lineWidth = Math.max(2, it.se.width || 2); ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + F * 1.2, ly); ctx.stroke(); ctx.setLineDash([]); }
+      else { ctx.fillStyle = col2; ctx.fillRect(lx, ly - F * 0.35, F * 1.2, F * 0.7); }
       ctx.fillStyle = C.fg; ctx.fillText(it.se.label, lx + F * 1.5, ly);
     });
     var lay = { L: L, T: T, pw: pw, ph: ph, W: W, H: H, xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax, xlog: !!cfg.xlog, ylog: !!cfg.ylog,
@@ -304,8 +321,8 @@
     ctx.textAlign = 'center';
     var xstep = niceStep(xmax - xmin, Math.max(3, Math.floor(pw / (F * 6))));
     for (var xv = Math.ceil(xmin / xstep) * xstep; xv <= xmax + 1e-9; xv += xstep) { var xx = Math.round(fx(xv)) + 0.5; ctx.fillText(fmt(xv, xstep), xx, T + ph + F * 1.2); ctx.beginPath(); ctx.moveTo(xx, T + ph); ctx.lineTo(xx, T + ph - 4); ctx.stroke(); }
-    ctx.fillStyle = C.fg; ctx.textAlign = 'left';
-    if (cfg.title) { ctx.font = 'bold ' + (F * 1.1) + 'px ' + fam; ctx.fillText(cfg.title, L, F * 1.3); ctx.font = F + 'px ' + fam; }
+    ctx.fillStyle = C.fg; ctx.textAlign = 'center';
+    if (cfg.title) { fitText(ctx, cfg.title, 'bold ', F * 1.1, fam, W - 8); ctx.fillText(cfg.title, W / 2, F * 1.3); ctx.font = F + 'px ' + fam; }
     if (cfg.xlabel) { ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(cfg.xlabel, L + pw / 2, T + ph + F * 2.4); }
     if (cfg.ylabel) { ctx.save(); ctx.translate(F * 0.9, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore(); }
     // legend of the part lines
@@ -328,8 +345,23 @@
       } };
     canvas.__lay = lay; return lay;
   }
+  // v2.5.4: shrink a title until it fits the canvas width (small phones)
+  function fitText(ctx, txt, pre, size, fam, maxW) {
+    var f = size; ctx.font = pre + f + 'px ' + fam;
+    while (f > 8 && ctx.measureText(txt).width > maxW) { f -= 0.5; ctx.font = pre + f + 'px ' + fam; }
+  }
   function lowerBound(a, v) { var lo = 0, hi = a.length; while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
   function nearest(a, v) { var k = lowerBound(a, v); if (k <= 0) return 0; if (k >= a.length) return a.length - 1; return (v - a[k - 1] <= a[k] - v) ? k - 1 : k; }
 
-  root.Charts = { draw: draw, heatmap: heatmap, LIGHT: LIGHT, themeColors: themeColors, nearest: nearest, lowerBound: lowerBound };
+  // v2.5.4: Before / After line styles — two very different hues, Before dashed and thinner, After solid and thicker
+  function baStyles(C) {
+    C = C || themeColors();
+    var h = String(C.bg).replace('#', ''), dark = false;
+    if (/^[0-9a-f]{6}$/i.test(h)) { var r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16); dark = (0.299 * r + 0.587 * g + 0.114 * b) < 128; }
+    return { before: { label: 'Before', color: dark ? '#ffb020' : '#d46b08', width: 2, dash: [6, 4], top: true },
+             after: { label: 'After', color: dark ? '#22d3ee' : '#0050c8', width: 2.6 } };
+  }
+  function baSeries(b, a, C) { var s = baStyles(C); return [Object.assign({ x: b.f || b.x, y: b.y }, s.before), Object.assign({ x: a.f || a.x, y: a.y }, s.after)]; }
+
+  root.Charts = { draw: draw, baStyles: baStyles, baSeries: baSeries, heatmap: heatmap, LIGHT: LIGHT, themeColors: themeColors, nearest: nearest, lowerBound: lowerBound };
 })(typeof self !== 'undefined' ? self : this);

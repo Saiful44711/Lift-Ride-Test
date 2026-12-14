@@ -213,3 +213,7 @@ main { scroll-behavior: smooth; padding: 14px 12px 20px; }
 #adTbl tr.ad-sel { background: rgba(11,99,196,.10); }
 .ad-rq-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 #sgUsers .badge { margin-left: 4px; }
+
+/* v2.5.4: Before/After Z, X, Y spectra — stacked on phones, side by side on a wide screen */
+.ba-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (min-width: 1000px) { .ba-charts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

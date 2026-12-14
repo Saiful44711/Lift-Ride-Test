@@ -312,7 +312,7 @@
     function sig(r) { var v = r.res.series[key], o = new Float64Array(v.length); for (var i = 0; i < v.length; i++) o[i] = v[i] * MG; return { x: r.res.t, y: o }; }
     var a = sig(A), b = sig(B);
     return { cfg: Object.assign({}, base.cfg, { title: title, stats: '', vlines: [], points: [], legendRow: true, symmetricY: true, xmin: 0, xmax: Math.max(a.x[a.x.length - 1], b.x[b.x.length - 1]),
-      series: [{ x: a.x, y: a.y, label: la, color: '#8a96a3', width: 1.4 }, { x: b.x, y: b.y, label: lb, color: '#0b63c4', width: 1.4 }], hlines: [] }) };
+      series: (function () { var st = Charts.baStyles(Charts.LIGHT); return [Object.assign({ x: a.x, y: a.y }, st.before, { label: la, width: 1.4 }), Object.assign({ x: b.x, y: b.y }, st.after, { label: lb, width: 1.6 })]; })(), hlines: [] }) };
   }
 
   /* A = before, B = after: {meta, res}. Returns A4 canvases. */
@@ -411,7 +411,7 @@
         [['z', 'Vertical Z (mg)'], ['x', 'Horizontal X, front-back (mg)'], ['y', 'Horizontal Y, side-side (mg)']].forEach(function (q) {
           var b = g.spec.before[q[0]], a = g.spec.after[q[0]]; if (!b || !a) return;
           y2 = chartInto(p2, { cfg: { title: q[1], xlabel: 'Hz', ylabel: 'mg', ymin: 0, xmin: 0, xmax: 60, legendRow: true,
-            series: [{ x: b.f, y: b.y, label: 'Before', color: '#8a96a3', width: 1.6 }, { x: a.f, y: a.y, label: 'After', color: '#0b63c4', width: 1.6 }] } }, y2, hh);
+            series: Charts.baSeries(b, a, Charts.LIGHT) } }, y2, hh);
         });
         pages.push(p2);
       }

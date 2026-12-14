@@ -33,7 +33,7 @@ let fails = 0; const check = (n, ok, i) => { console.log((ok ? 'PASS ' : 'FAIL '
       check('two direction groups shown (UP and DOWN)', (await page.locator('.ba-group').count()) === 2);
       check('vertical A95 reported as better in both', (await page.locator('.ba-table td.ba-v-better').count()) >= 2, (await page.locator('.ba-table td.ba-v-better').count()) + ' better cells');
       check('18 Hz peak listed as gone', /1[78]\.\d Hz Z[\s\S]*gone/.test(txt));
-      check('spectrum charts drawn', (await page.locator('canvas.ba-chart').count()) === 2 && await page.$eval('canvas.ba-chart', c => c.width > 100));
+      check('spectrum charts drawn (Z, X, Y for UP and DOWN)', (await page.locator('canvas.ba-chart').count()) === 6 && await page.$eval('canvas.ba-chart', c => c.width > 100));
       check('mean ± SD shown (2 runs per side)', /±/.test(txt));
       // move one run to the other side -> results cleared until shown again
       await page.locator('#baRuns li').first().click(); await page.waitForTimeout(150);
